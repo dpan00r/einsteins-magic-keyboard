@@ -86,16 +86,19 @@ static void show_code(const char *code)
 
 /* ---------- Saved keyboard ---------- */
 
-static bool load_saved(esp_bd_addr_t bda)
+// ESP_ERR_NVS_NOT_FOUND means that no keyboard is saved. Any other error means
+// that this is unknown.
+static esp_err_t load_saved(esp_bd_addr_t bda)
 {
     nvs_handle_t nvs;
     size_t len = ESP_BD_ADDR_LEN;
-    if (nvs_open("kb_host", NVS_READONLY, &nvs) != ESP_OK) {
-        return false;
+    esp_err_t err = nvs_open("kb_host", NVS_READONLY, &nvs);
+    if (err != ESP_OK) {
+        return err;
     }
-    esp_err_t err = nvs_get_blob(nvs, "bda", bda, &len);
+    err = nvs_get_blob(nvs, "bda", bda, &len);
     nvs_close(nvs);
-    return err == ESP_OK && len == ESP_BD_ADDR_LEN;
+    return err == ESP_OK && len != ESP_BD_ADDR_LEN ? ESP_ERR_INVALID_SIZE : err;
 }
 
 static void save(const uint8_t *bda)
@@ -133,6 +136,22 @@ static bool prune_bonds(const uint8_t *keep)
         }
     }
     return found;
+}
+
+static bool is_bonded(const uint8_t *bda)
+{
+    static esp_bd_addr_t list[MAX_BONDS];
+    int count = MAX_BONDS;
+    if (esp_bt_gap_get_bond_device_num() <= 0 ||
+        esp_bt_gap_get_bond_device_list(&count, list) != ESP_OK) {
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        if (memcmp(list[i], bda, ESP_BD_ADDR_LEN) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void kb_host_forget(void)
@@ -360,9 +379,7 @@ static bool wait_connected(uint32_t timeout_ms)
             remember_target();
         }
         if (ev.type == EV_AUTH && !ev.ok && s_paired) {
-            ESP_LOGW(TAG, "the keyboard no longer accepts this pairing. Forget it with "
-                          "the BOOT button and pair again.");
-            status_led_keyboard(LINK_ERROR);
+            return s_connected; // the caller checks whether the key still exists
         }
         if (ev.type == EV_OPEN) {
             return ev.ok;
@@ -432,10 +449,32 @@ static void stay_connected(void)
     status_led_keyboard(LINK_MISSING);
 }
 
+// A keyboard is saved but its key is gone: ESP-IDF deletes the key when an
+// authentication fails, which any device using the keyboard's address can cause.
+// Pairing again by itself would let that device in, so only kb_host_forget, which
+// needs the BOOT button, opens pairing again. Ends the control task.
+static void lock_out(void)
+{
+    s_has_target = false;
+    set_connectable(false);
+    status_led_keyboard(LINK_ERROR);
+    ESP_LOGE(TAG, "the key of the saved keyboard is missing. Not pairing again until "
+                  "the keyboard is forgotten with the BOOT button.");
+    vTaskDelete(NULL);
+}
+
 static void control_task(void *arg)
 {
     esp_bd_addr_t bda;
-    if (prune_bonds(load_saved(bda) ? bda : NULL)) {
+    esp_err_t err = load_saved(bda);
+    bool bonded = prune_bonds(err == ESP_OK ? bda : NULL);
+    if (err != ESP_ERR_NVS_NOT_FOUND) {
+        if (!bonded) {
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "could not read the saved keyboard: %s", esp_err_to_name(err));
+            }
+            lock_out();
+        }
         memcpy(s_target, bda, ESP_BD_ADDR_LEN);
         s_has_target = true;
         s_paired = true;
@@ -469,6 +508,9 @@ static void control_task(void *arg)
         // key, and ESP-IDF deletes the pairing.
         ESP_LOGI(TAG, "waiting for the A1644: press a key on it");
         while (!s_connected) {
+            if (!is_bonded(s_target)) {
+                lock_out();
+            }
             wait_connected(60000);
         }
         stay_connected();
