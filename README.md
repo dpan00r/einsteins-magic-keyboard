@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="Typing on a Magic Keyboard through the ESP32: the typos &quot;teh&quot; and &quot;beautifl&quot; are corrected on the laptop right after the space" width="480">
+  <img src="docs/images/demo.webp" alt="Typing on a Magic Keyboard through the ESP32: the typos &quot;teh&quot; and &quot;beautifl&quot; are corrected on the laptop right after the space" width="480">
 </p>
 
 An experiment: can an ESP32 run a tiny transformer that predicts your next key, sitting between an Apple Magic Keyboard and a laptop?
