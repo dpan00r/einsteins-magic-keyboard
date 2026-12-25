@@ -6,9 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
 - `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
-- `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac. An Android phone was refused because the Mac was already saved (only one device is remembered); pairing the phone on its own is not tested yet.
+- `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac and with an Android phone, one at a time (only one device is remembered).
+- `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. Typing through to a computer is not tested yet.
 
-Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: get `keyboard-device` working alone (Mac first, then phone), then run both links in one firmware, then the prediction. The prediction has open design questions, so ask the user.
+Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, in testing), then the prediction. The prediction has open design questions, so ask the user.
 
 ## Firmware (`keyboard-host/src`)
 
@@ -29,6 +30,15 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - Reports are only sent after encryption is confirmed (`s_ready`). `esp_hid` alone does not check this.
 - Computers may cache the report descriptor: after changing it, forget and pair again.
 
+## Firmware (`keyboard-bridge/src`)
+
+- `kb_host.c` and `kb_device.c` are adapted copies; the other two firmwares stay unchanged as fallbacks. `main.c` starts Bluetooth, forwards reports and handles BOOT.
+- Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives. Losing the A1644 sends "all keys released".
+- `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
+- Fn and Eject are not forwarded. Never log which keys were pressed; the log only has counts, delays and free RAM.
+- BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.
+- Measured with the A1644 connected and no computer: app 865 KB, about 152 KB RAM free, largest block 110 KB.
+
 ## Hardware
 
 - **Board:** ELEGOO ESP32 dev board, ESP32-D0WD-V3 (rev 3.1), 4 MB flash, CP2102 USB serial at `/dev/cu.usbserial-0001`.
@@ -36,6 +46,8 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - **Do not pair with:** the A3203 Magic Keyboard (vendor `0x004C`, product `0x0320`), which the user types on. Firmware must reject it.
 - Plugging the A1644 directly into the Mac by cable can pair it with the Mac.
 - **LED:** the user chose the built-in LED over an external RGB LED. GPIO 2, confirmed with `blink-test`.
+
+LED in `keyboard-host` and `keyboard-device` (the patterns for `keyboard-bridge` are in its `status_led.h`):
 
 | LED pattern | Meaning |
 |---|---|
@@ -55,7 +67,7 @@ Use the ESP-IDF framework for the keyboard host, not Arduino: the installed preb
 uvx esptool --port /dev/cu.usbserial-0001 flash-id
 ```
 
-Run from `keyboard-host/` or `keyboard-device/` (flashing one replaces the other):
+Run from `keyboard-host/`, `keyboard-device/` or `keyboard-bridge/` (flashing one replaces the other):
 
 ```bash
 ~/.platformio/penv/bin/pio run                      # build

@@ -32,7 +32,8 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 
 - [x] Pair with the keyboard and reconnect after a power cycle
 - [x] Decode key reports and print them over USB serial
-- [ ] Bluetooth link to the laptop
+- [x] Bluetooth link to a laptop or phone
+- [ ] Both links at once (in testing)
 - [ ] Next-key prediction on the ESP32
 - [ ] Power from the keyboard
 
