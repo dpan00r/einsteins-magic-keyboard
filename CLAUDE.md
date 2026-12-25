@@ -7,13 +7,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
 - `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
 - `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac and with an Android phone, one at a time (only one device is remembered).
-- `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. Typing through to the Mac works, but the user reported a long delay; see "Typing delay" below for the cause and the fix.
+- `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. The user confirmed on 2026-12-25 that typing through to the Mac works. An earlier long delay is fixed; see "Typing delay" below.
 
-Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, in testing), then the prediction. The prediction has open design questions, so ask the user.
+Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, done), then the prediction. The prediction has open design questions, so ask the user.
 
 ## Shared code (`components/`)
 
-- `board` (NVS, Bluetooth start, LED, BOOT button), `kb_host` (link to the A1644) and `kb_device` (link to the computer) are used by all three firmwares, each of which only has its own `main.c`. A change here affects every firmware that uses it: build them all. After the move to `components/` on 2026-12-25, only `keyboard-bridge` was run on the board; the other two were only built.
+- `board` (NVS, Bluetooth start, LED, BOOT button), `kb_host` (link to the A1644) and `kb_device` (link to the computer) are used by all three firmwares, each of which only has its own `main.c`. A change here affects every firmware that uses it: build them all. Last checked on the board on 2026-12-25: `keyboard-bridge` with typing, media keys, switching the A1644 off while a key is held, reconnecting, and forgetting and pairing the A1644 again; `keyboard-device` only reconnecting to the Mac; `keyboard-host` only starting and locking without a key.
 - Each firmware lists its components in its top `CMakeLists.txt` with `list(APPEND EXTRA_COMPONENT_DIRS ...)`. `set` would remove PlatformIO's own entries.
 
 - `partitions.csv` in the top folder is shared by all three firmwares.
