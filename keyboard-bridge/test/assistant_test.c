@@ -326,6 +326,16 @@ int main(int argc, char **argv)
     settle(1000);
     check(text_is("see you tomor", 0), "a lost connection");
 
+    fresh();
+    static const uint8_t NOT_A_MODEL[4096];
+    bool opened = assistant_start(NOT_A_MODEL, s_words, s_guard, receive, clock_ms);
+    type("a");
+    s_offline = true;
+    type("b");
+    s_offline = false;
+    type("c");
+    check(!opened && text_is("ac", 0), "without a model, keys pass, also after a lost report");
+
     // Random keys, up to four held: nothing may stay down or crash.
     fresh();
     srand(1);

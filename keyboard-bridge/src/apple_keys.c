@@ -3,37 +3,34 @@
 #include <stdbool.h>
 #include <string.h>
 
-#define USAGE_F1 0x3A
-#define USAGE_F12 0x45
+#include "usages.h"
 
 // Printed functions of the top row, sent unless Fn is held. F5 and F6 have none.
 static const uint16_t TOP_ROW[] = {
-    0x0070, // F1: brightness down
-    0x006F, // F2: brightness up
-    0x029F, // F3: show all windows (Mission Control)
-    0x02A2, // F4: show all applications (Launchpad)
-    0,
-    0,
-    0x00B6, // F7: previous track
-    0x00CD, // F8: play/pause
-    0x00B5, // F9: next track
-    0x00E2, // F10: mute
-    0x00EA, // F11: volume down
-    0x00E9, // F12: volume up
+    MEDIA_BRIGHTNESS_DOWN, // F1
+    MEDIA_BRIGHTNESS_UP, // F2
+    MEDIA_ALL_WINDOWS, // F3
+    MEDIA_ALL_APPS, // F4
+    0, // F5
+    0, // F6
+    MEDIA_PREVIOUS_TRACK, // F7
+    MEDIA_PLAY_PAUSE, // F8
+    MEDIA_NEXT_TRACK, // F9
+    MEDIA_MUTE, // F10
+    MEDIA_VOLUME_DOWN, // F11
+    MEDIA_VOLUME_UP, // F12
 };
-#define USAGE_EJECT 0x00B8
-#define USAGE_GLOBE 0x029D // macOS treats it as Fn, whatever the vendor
 
 static uint8_t with_fn(uint8_t key)
 {
     switch (key) {
-    case 0x28: return 0x58; // Return: keypad Enter
-    case 0x2A: return 0x4C; // Backspace: forward delete
-    case 0x4F: return 0x4D; // Right: End
-    case 0x50: return 0x4A; // Left: Home
-    case 0x51: return 0x4E; // Down: Page Down
-    case 0x52: return 0x4B; // Up: Page Up
-    default:   return key;
+    case KEY_ENTER:     return KEY_KEYPAD_ENTER;
+    case KEY_BACKSPACE: return KEY_FORWARD_DELETE;
+    case KEY_RIGHT:     return KEY_END;
+    case KEY_LEFT:      return KEY_HOME;
+    case KEY_DOWN:      return KEY_PAGE_DOWN;
+    case KEY_UP:        return KEY_PAGE_UP;
+    default:            return key;
     }
 }
 
@@ -58,10 +55,10 @@ kb_report_t apple_keys_translate(const a1644_report_t *in)
     kb_report_t out = {.modifiers = in->modifiers};
     bool fn = in->extra & A1644_FN;
     if (fn) {
-        add_media(&out, USAGE_GLOBE);
+        add_media(&out, MEDIA_GLOBE);
     }
     if (in->extra & A1644_EJECT) {
-        add_media(&out, USAGE_EJECT);
+        add_media(&out, MEDIA_EJECT);
     }
     for (int i = 0; i < A1644_KEY_COUNT; i++) {
         uint8_t key = in->keys[i];
@@ -70,8 +67,8 @@ kb_report_t apple_keys_translate(const a1644_report_t *in)
         }
         if (pressed_with_fn[key]) {
             out.keys[i] = with_fn(key);
-        } else if (key >= USAGE_F1 && key <= USAGE_F12 && TOP_ROW[key - USAGE_F1]) {
-            add_media(&out, TOP_ROW[key - USAGE_F1]);
+        } else if (key >= KEY_F1 && key <= KEY_F12 && TOP_ROW[key - KEY_F1]) {
+            add_media(&out, TOP_ROW[key - KEY_F1]);
         } else {
             out.keys[i] = key;
         }

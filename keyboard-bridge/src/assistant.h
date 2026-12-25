@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "kb_device.h"
+#include "typist.h"
 
 // Puts the makes-sense model between the keys and the computer: it finishes
 // words, fixes typos and holds Enter on a secret or abuse.
@@ -14,13 +15,11 @@
 // It assumes a US layout. It has no ESP-IDF calls, so that it can be tested on a
 // computer. Call everything from one task.
 
-// Sends a report to the computer. False if it did not arrive.
-typedef bool (*assistant_send_t)(const kb_report_t *report);
 typedef uint32_t (*assistant_clock_t)(void); // milliseconds
 
 // False if the model cannot be read; reports then pass unchanged.
 bool assistant_start(const uint8_t *model, const uint8_t *words, const uint8_t *guard,
-                     assistant_send_t send, assistant_clock_t clock);
+                     typist_send_t send, assistant_clock_t clock);
 
 // Takes the keys now held, from apple_keys_translate, and when they were read.
 void assistant_report(const kb_report_t *report, uint32_t now, bool caps_lock);

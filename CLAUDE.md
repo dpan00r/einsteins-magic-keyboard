@@ -40,7 +40,7 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 
 ## Firmware (`keyboard-bridge/src`)
 
-- `main.c` forwards reports and handles BOOT; `apple_keys.c` gives Fn, Eject and the top row their meaning; the rest is in `components/`.
+- `main.c` forwards reports and handles BOOT; `apple_keys.c` gives Fn, Eject and the top row their meaning; `assistant.c` puts the model between the keys and the computer; `typist.c` types to the computer and remembers what it has; `us_layout.c` maps keys to characters; `usages.h` names the HID usages. The rest is in `components/`.
 - The A1644 only reports F1 to F12 and the state of Fn. macOS translates these itself only for keyboards with Apple's vendor ID, so `apple_keys.c` does it: top row = printed functions, Fn + top row = F1 to F12, Fn + arrows/Backspace/Return = Home/End/Page Up/Page Down/forward delete/Enter. F5 and F6 have no printed function. The macOS setting "Use F1, F2, etc. keys as standard function keys" is not expected to have an effect.
 - Fn is sent as the Globe key (consumer usage `0x29D`), because Apple's open-source driver ignores Apple's own Fn usage from other vendors. Media keys, Eject and Globe share report 2.
 - Added on 2026-12-25, and the user confirmed that the keys work after pairing the Mac again.
@@ -58,14 +58,14 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 ## The model (`components/makes_sense`, `keyboard-bridge/src/assistant.c`)
 
 - `components/makes_sense/engine` and `keyboard` are unchanged copies; do not edit them. Sources and versions are in the README there.
-- `assistant.c` replaces the original's QMK glue (`qmk/ms_qmk.c`). It has no ESP-IDF calls. Test it on the Mac with `keyboard-bridge/test/run.sh`. On 2026-12-25 it gave the same text as the original's own simulator on 1,500 lines (typed with `run.sh --lines`).
+- `assistant.c` replaces the original's QMK glue (`qmk/ms_qmk.c`). It has no ESP-IDF calls, and neither have `typist.c` and `us_layout.c`. Test them on the Mac with `keyboard-bridge/test/run.sh`. On 2026-12-25 it gave the same text as the original's own simulator on 1,500 lines (typed with `run.sh --lines`).
 - Tab accepts a suggestion. Fn + Space cycles ghost text (the default), Tab-only and off. Unlike the original, Tab-only does not fix typos: the user expects nothing to change there without Tab. Fn + Y types the mode and the average time of a model step, such as `ghost text, 3.2 ms`, with nothing after it. The original's key lights are not possible: the A1644 has no backlight. US layout and English only.
 - `forward_task` on core 1 runs the model and is the only task that sends keys. Bluetooth runs on core 0. The model works in pieces of one layer, so a key waits for one piece at most.
 - Text that the model types costs one Bluetooth report per letter, and selecting it two per letter: 15 reports for 4 letters. Keys pressed meanwhile wait in the queue.
 - Bluetooth refuses reports (`Send Input Indicate Failed: -1`) while its buffer is full, seen when the model typed much at once. `send_with_retry` in `main.c` tries for about 1 second; with 50 ms, reports were lost. The user confirmed on the board that Fn + Y then typed its whole line, 40 letters at the time.
 - The Globe key is only sent once another key is pressed or Fn is released, so that Fn + Space does not look like Globe pressed alone, which macOS acts on.
 - Never define `KB_TRACE`: it reports typed words.
-- Started on the board on 2026-12-25 with the Mac connected: 110 KB of RAM free, and at least 90 KB while typing. Handing a report to Bluetooth took about 1 ms on average, and a key about 1.1 ms from arrival. The user confirmed that ghost text works.
+- Started on the board on 2026-12-25 with the Mac connected: 110 KB of RAM free, and at least 90 KB while typing. Handing a report to Bluetooth took about 1 ms on average, and a key about 1.1 ms from arrival. The user confirmed that ghost text works. `typist.c`, `us_layout.c` and `usages.h` were split off later that day: on the Mac the reports were identical to those of the code before, for 225,181 reports of simulated typing, but this version was only built, not run on the board.
 
 ## Hardware
 
