@@ -1,6 +1,6 @@
 <!-- TODO: replace with the real demo GIF: 1280x720, about 10 seconds, under 10 MB -->
 <p align="center">
-  <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the board predicts the next key" width="800">
+  <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the ESP32 predicts the next key" width="800">
 </p>
 
 <h1 align="center">Smart Magic Keyboard</h1>
@@ -9,52 +9,38 @@
 
 <p align="center">
   <a href="#how-it-works"><strong>How it works</strong></a> ·
-  <a href="#whats-next">What's next</a> ·
+  <a href="#status">Status</a> ·
   <a href="#build-it">Build it</a> ·
   <a href="#license">License</a>
 </p>
 
-This project gives a 2015 Apple Magic Keyboard a brain of its own. A tiny circuit board reads each key you press, guesses the next one, and passes your typing on to your laptop.
+An experiment: can an ESP32 run a tiny transformer that predicts your next key, sitting between an Apple Magic Keyboard and a laptop?
 
-**There is nothing to install on your laptop.** The smart part travels with the keyboard, so your laptop just sees a normal Bluetooth keyboard.
+**Why not run it on the laptop?** Because the keyboard should be standalone: no software on the laptop, no cloud, and an ESP32 powered by the keyboard itself.
 
 ## How it works
 
-1. **You type.** The keyboard sends each key to the board over Bluetooth.
-2. **The board reads it.** It's an ESP32, a small, low-cost computer with Bluetooth built in.
-3. **It guesses your next key.** A tiny transformer, the kind of AI model behind chatbots, runs on the board.
-4. **Your laptop gets the result.** It arrives over Bluetooth, like typing from any other keyboard.
+```text
+Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──> laptop
+```
 
-## The keyboard does the thinking
+1. **Receive.** The ESP32 acts as a Bluetooth Classic HID host, the role a computer normally plays, and reads the raw key reports.
+2. **Predict.** A small transformer on the ESP32 predicts the next key.
+3. **Forward.** The laptop sees a normal Bluetooth keyboard.
 
-Why squeeze an AI model onto a tiny board when the laptop is far more powerful? **Because then the keyboard is smart on its own.**
+## Status
 
-- **No app.** Nothing to download, update or keep running on the devices you type on.
-- **No extra cable.** The board draws its power from the keyboard.
-- **No cloud.** Your typing is never sent over the internet.
+- [x] Pair with the keyboard and reconnect after a power cycle
+- [x] Decode key reports and print them over USB serial
+- [ ] Bluetooth link to the laptop
+- [ ] Next-key prediction on the ESP32
+- [ ] Power from the keyboard
 
-## What's next
-
-**Working today:** the board pairs with the keyboard, reconnects by itself and reads every key. For now it is powered by USB and shows the keys on a computer.
-
-**Still to come:**
-
-- The Bluetooth link to the laptop
-- Next-key prediction on the board
-- Power from the keyboard
+The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved.
 
 ## Build it
 
-This sets up the part that works today. You load the software onto the board once, from any computer.
-
-**You need:**
-
-- An Apple Magic Keyboard, **model A1644** (the 2015 one with a Lightning port). Other models are refused.
-- An ESP32 development board with 4 MB of storage. Tested on an ELEGOO board with the ESP32-D0WD-V3 chip.
-- A USB data cable
-- [Git](https://git-scm.com/downloads) and [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html), the tool that loads the software
-
-**1. Load the software.** Plug in the board, then run:
+You need a Magic Keyboard A1644 (2015, Lightning), an ESP32 board with Bluetooth Classic and 4 MB flash, and [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). Tested on an ELEGOO board with an ESP32-D0WD-V3.
 
 ```bash
 git clone https://github.com/dpan00r/smart-magic-keyboard.git
@@ -63,23 +49,19 @@ pio run -t upload
 pio device monitor
 ```
 
-**2. Pair the keyboard.** Turn it off and on again. The board's light blinks slowly while searching and stays on once connected.
+Turn the keyboard off and on to pair. The LED blinks slowly while searching and stays on once connected. Hold BOOT for 3 seconds to forget the keyboard.
 
-**3. Type something.** Each key appears on your screen:
+Each key press then shows up as a raw report and a decoded key:
 
 ```text
+report: 01 00 00 0b 00 00 00 00 00 00
   down h (0x0b)
-  up   h (0x0b)
 ```
 
-To pair again, hold the board's BOOT button for 3 seconds.
+> **The serial output contains everything you type, including passwords.** Don't share logs.
 
-> **Keep the output private.** It contains everything you type, including passwords.
-
-The firmware is written in C with ESP-IDF, the chip maker's toolkit. See the [developer notes](CLAUDE.md) for the code layout, light patterns and hardware details.
+Written in C with ESP-IDF 6. Code layout and hardware details are in the [developer notes](CLAUDE.md).
 
 ## License
 
-[MIT](LICENSE)
-
-Not affiliated with Apple. Magic Keyboard is a trademark of Apple Inc.
+[MIT](LICENSE). Not affiliated with Apple.
