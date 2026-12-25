@@ -1,22 +1,22 @@
+<h1 align="center">Einstein's Magic Keyboard</h1>
+
+<p align="center"><strong>Magic Keyboard + ESP32 w/Transformer &gt; Autocorrect</strong></p>
+
+<p align="center">
+  <a href="#how-it-works"><strong>How it works</strong></a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#build-it">Build it</a> ·
+  <a href="#license">License</a>
+</p>
+
 <!-- TODO: replace with the real demo GIF: 1280x720, about 10 seconds, under 10 MB -->
 <p align="center">
   <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the ESP32 predicts the next key" width="800">
 </p>
 
-<h1 align="center">Smart Magic Keyboard</h1>
-
-<p align="center"><strong>Teaching an old keyboard to think ahead.</strong></p>
-
-<p align="center">
-  <a href="#how-it-works"><strong>How it works</strong></a> ·
-  <a href="#status">Status</a> ·
-  <a href="#build-it">Build it</a> ·
-  <a href="#license">License</a>
-</p>
-
 An experiment: can an ESP32 run a tiny transformer that predicts your next key, sitting between an Apple Magic Keyboard and a laptop?
 
-**Why not run it on the laptop?** Because the keyboard should be standalone: no software on the laptop, no cloud, and an ESP32 powered by the keyboard itself.
+**Why not run it on the laptop?** Because the keyboard should be standalone: no software on the laptop and no cloud.
 
 ## How it works
 
@@ -28,16 +28,19 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 2. **Predict.** A small transformer on the ESP32 predicts the next key.
 3. **Forward.** The laptop sees a normal Bluetooth keyboard.
 
-## Status
+## Roadmap
 
 - [x] Pair with the keyboard and reconnect after a power cycle
 - [x] Decode key reports and print them over USB serial
 - [x] Bluetooth link to a laptop or phone
 - [x] Both links at once, including Fn, Eject and the media keys
 - [ ] Word completion, typo fixes and a guard on Enter, with the model from [makes-sense](https://github.com/narasim-teja/makes-sense) (in testing)
-- [ ] Power from the keyboard
+- [ ] Support for all Magic Keyboards, not only the A1644
+- [ ] Support for all keyboard layouts, not only US
+- [ ] Support for the S1 model
+- [ ] Maybe: support for ESP32-S3 dev boards, with a wired connection
 
-The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved. If the saved pairing key is ever lost, it locks instead of pairing again, until you forget the keyboard with the BOOT button.
+For now, the firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved. If the saved pairing key is ever lost, it locks instead of pairing again, until you forget the keyboard with the BOOT button.
 
 ## Latency
 
@@ -50,14 +53,14 @@ The Mac lets Bluetooth keyboards skip up to 22 turns to save power, and the ESP3
 You need a Magic Keyboard A1644 (2015, Lightning), an ESP32 board with Bluetooth Classic and 4 MB flash, and [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). Tested on an ELEGOO board with an ESP32-D0WD-V3.
 
 ```bash
-git clone https://github.com/dpan00r/smart-magic-keyboard.git
-cd smart-magic-keyboard/keyboard-bridge
+git clone https://github.com/dpan00r/einsteins-magic-keyboard.git
+cd einsteins-magic-keyboard/keyboard-bridge
 pio run -t upload
 pio device monitor
 ```
 
 1. **Keyboard:** turn it off and on to pair.
-2. **Computer:** connect to "Smart Magic Keyboard" in the Bluetooth settings. If the code there matches the one in the serial monitor, accept it and press BOOT.
+2. **Computer:** connect to "Einstein's Magic Keyboard" in the Bluetooth settings. If the code there matches the one in the serial monitor, accept it and press BOOT.
 
 After a restart, press a key to reconnect the keyboard. The LED stays on once both links are up.
 
@@ -104,8 +107,14 @@ report: 01 00 00 0b 00 00 00 00 00 00
 
 The model code also has tests that run on your computer, with only a C compiler: `keyboard-bridge/test/run.sh`.
 
-Written in C with ESP-IDF 6. Code layout and hardware details are in the [developer notes](CLAUDE.md).
+Written in C with ESP-IDF 6. Code layout and hardware details are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Copyright 2026 Daniel Panoor. Licensed under [Apache-2.0](LICENSE). `components/makes_sense` is from [makes-sense](https://github.com/narasim-teja/makes-sense), also under [Apache-2.0](components/makes_sense/LICENSE), with its own [notice](components/makes_sense/NOTICE). Not affiliated with Apple.
+Copyright 2026 Daniel Panoor. Licensed under [Apache-2.0](LICENSE). `components/makes_sense` is from [makes-sense](https://github.com/narasim-teja/makes-sense), also under [Apache-2.0](components/makes_sense/LICENSE), with its own [notice](components/makes_sense/NOTICE).
+
+Apple, Mac and Magic Keyboard are trademarks of Apple Inc., registered in the U.S. and other countries and regions. This is an independent project, not affiliated with, sponsored by or endorsed by Apple Inc.
+
+## Thanks
+
+Thanks to [@narasim-teja](https://github.com/narasim-teja) for inspiring me with [his X post](https://x.com/narasim_reddy/status/2132310626848399662).
