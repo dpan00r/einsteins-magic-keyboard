@@ -1,15 +1,7 @@
 #include "apple_keys.h"
 
+#include <stdbool.h>
 #include <string.h>
-
-// The A1644's key report: ID 1, modifiers, reserved, six keys, then a byte with
-// Eject (bit 0) and Fn (bit 1).
-#define KEY_REPORT_ID 0x01
-#define KEY_REPORT_LEN 10
-#define KEY_COUNT 6
-#define EXTRA_EJECT 0x01
-#define EXTRA_FN 0x02
-#define TOO_MANY_KEYS 0x01
 
 #define USAGE_F1 0x3A
 #define USAGE_F12 0x45
@@ -45,51 +37,45 @@ static uint8_t with_fn(uint8_t key)
     }
 }
 
-static void add_media(kb_media_t *media, uint16_t usage)
+// There are enough slots for Fn, Eject and two top row keys; more are ignored.
+static void add_media(kb_report_t *out, uint16_t usage)
 {
     for (int i = 0; i < KB_MEDIA_SLOTS; i++) {
-        if (media->usages[i] == 0) {
-            media->usages[i] = usage;
+        if (out->media[i] == 0) {
+            out->media[i] = usage;
             return;
         }
     }
 }
 
-bool apple_keys_translate(const uint8_t *data, size_t len, kb_report_t *report, kb_media_t *media)
+kb_report_t apple_keys_translate(const a1644_report_t *in)
 {
     // A key keeps the meaning it had when pressed, even if Fn changes while it
     // is held.
-    static uint8_t held[KEY_COUNT];
-    static bool held_fn[KEY_COUNT];
+    static uint8_t held[A1644_KEY_COUNT];
+    static bool pressed_with_fn[256];
 
-    if (len < KEY_REPORT_LEN || data[0] != KEY_REPORT_ID || data[3] == TOO_MANY_KEYS) {
-        return false;
+    kb_report_t out = {.modifiers = in->modifiers};
+    bool fn = in->extra & A1644_FN;
+    if (fn) {
+        add_media(&out, USAGE_GLOBE);
     }
-    const uint8_t *keys = &data[3];
-    uint8_t extra = data[KEY_REPORT_LEN - 1];
-    bool key_fn[KEY_COUNT];
-
-    *report = (kb_report_t){.modifiers = data[1]};
-    *media = (kb_media_t){0};
-    if (extra & EXTRA_FN) {
-        add_media(media, USAGE_GLOBE);
+    if (in->extra & A1644_EJECT) {
+        add_media(&out, USAGE_EJECT);
     }
-    if (extra & EXTRA_EJECT) {
-        add_media(media, USAGE_EJECT);
-    }
-    for (int i = 0; i < KEY_COUNT; i++) {
-        uint8_t key = keys[i];
-        const uint8_t *before = key ? memchr(held, key, KEY_COUNT) : NULL;
-        key_fn[i] = before ? held_fn[before - held] : (extra & EXTRA_FN) != 0;
-        if (key_fn[i]) {
-            report->keys[i] = with_fn(key);
+    for (int i = 0; i < A1644_KEY_COUNT; i++) {
+        uint8_t key = in->keys[i];
+        if (!memchr(held, key, sizeof(held))) {
+            pressed_with_fn[key] = fn;
+        }
+        if (pressed_with_fn[key]) {
+            out.keys[i] = with_fn(key);
         } else if (key >= USAGE_F1 && key <= USAGE_F12 && TOP_ROW[key - USAGE_F1]) {
-            add_media(media, TOP_ROW[key - USAGE_F1]);
+            add_media(&out, TOP_ROW[key - USAGE_F1]);
         } else {
-            report->keys[i] = key;
+            out.keys[i] = key;
         }
     }
-    memcpy(held, keys, KEY_COUNT);
-    memcpy(held_fn, key_fn, sizeof(held_fn));
-    return true;
+    memcpy(held, in->keys, sizeof(held));
+    return out;
 }

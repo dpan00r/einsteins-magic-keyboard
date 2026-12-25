@@ -23,7 +23,7 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - `main.c`: prints raw and decoded reports. Holding BOOT for 3 seconds forgets the keyboard.
 - Only vendor `0x004C`, product `0x0267` (A1644) is allowed. The ID is read over SDP before pairing. Keep this check: the ESP-IDF HID host accepts incoming connections from any device by default.
 - Pairing is refused once a keyboard is saved, so a device copying its address cannot replace it. To pair again, hold BOOT.
-- The A1644 pairs without a code. Key reports are 10 bytes with ID `0x01` (layout in `main.c`); report `0x90` appears to carry the battery level.
+- The A1644 pairs without a code. Key reports are 10 bytes with ID `0x01` (layout in `components/kb_host/include/a1644_report.h`); report `0x90` appears to carry the battery level.
 - The serial output contains everything typed on the A1644. Do not commit or share logs.
 
 ## Firmware (`keyboard-device/src`)
@@ -40,13 +40,14 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - `main.c` forwards reports and handles BOOT; `apple_keys.c` gives Fn, Eject and the top row their meaning; the rest is in `components/`.
 - The A1644 only reports F1 to F12 and the state of Fn. macOS translates these itself only for keyboards with Apple's vendor ID, so `apple_keys.c` does it: top row = printed functions, Fn + top row = F1 to F12, Fn + arrows/Backspace/Return = Home/End/Page Up/Page Down/forward delete/Enter. F5 and F6 have no printed function. The macOS setting "Use F1, F2, etc. keys as standard function keys" is not expected to have an effect.
 - Fn is sent as the Globe key (consumer usage `0x29D`), because Apple's open-source driver ignores Apple's own Fn usage from other vendors. Media keys, Eject and Globe share report 2.
-- Added on 2026-12-25: mapping tested on the Mac with a small C program, firmware flashed and reconnected. The Mac still used the old report descriptor, so it has to be paired again; the keys themselves are not yet confirmed.
+- Added on 2026-12-25, and the user confirmed that the keys work after pairing the Mac again.
 - Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives. Losing the A1644 sends "all keys released".
 - `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
 - Never log which keys were pressed; the log only has counts, delays and free RAM.
 - BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.
 - Typing delay, measured on 2026-12-25 with both links up: the Mac sets a 15 ms interval with latency 22, and the ESP32 then took 313 ms on average until a report was acknowledged. `kb_device.c` asks for 15 ms and latency 0 again whenever the computer changes it, up to five times per connection: 27 ms on average. The Mac refused 11.25 ms.
 - `kb_host.c` gives a saved keyboard 10 seconds to call before calling it. When both call at once, ESP-IDF 6.0.1 stays in its connecting state and ignores later calls (handle 255 in the log). To test, hold the board in reset for 5 to 15 seconds.
+- Open problem, seen on 2026-12-25 and also present in `dd9b213`: when the board is reset while the A1644 stays on, the A1644 does not call, the board calls after 10 seconds, and authentication fails (reason 5, after a new pairing request that is refused). ESP-IDF then drops the bond, so the next restart pairs from scratch. Cause not found.
 - The A1644 chooses a 15 ms sniff interval itself, so Bluedroid's sniff settings have no effect.
 - The 36 KB model from https://github.com/narasim-teja/makes-sense, timed on this board with both links up: 3.2 ms a step from flash, 2.3 ms with the weights in RAM (9.9 and 7.3 ms before the speed settings in `sdkconfig.defaults`). Running it on core 1 did not slow the reports. It is not part of the bridge yet.
 

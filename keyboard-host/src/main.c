@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "a1644_report.h"
 #include "bluetooth.h"
 #include "driver/gpio.h"
 #include "esp_gap_bt_api.h"
@@ -16,12 +17,6 @@
 
 #define BOOT_BUTTON GPIO_NUM_0
 #define FORGET_HOLD_MS 3000
-
-// The A1644's key report: ID 1, modifiers, reserved, six keys, then a byte with
-// Eject (bit 0) and Fn (bit 1). Raw bytes are printed too, for troubleshooting.
-#define KEY_REPORT_ID 0x01
-#define KEY_REPORT_MIN_LEN 9
-#define KEY_COUNT 6
 
 typedef struct {
     uint8_t len;
@@ -50,43 +45,40 @@ static void print_key(uint8_t usage, bool down)
 
 static bool contains(const uint8_t *keys, uint8_t usage)
 {
-    return memchr(keys, usage, KEY_COUNT) != NULL;
+    return memchr(keys, usage, A1644_KEY_COUNT) != NULL;
 }
 
-static void print_changes(const report_t *report)
+static void print_changes(const a1644_report_t *report)
 {
-    static uint8_t prev_mods, prev_keys[KEY_COUNT], prev_extra;
-    uint8_t mods = report->data[1];
-    const uint8_t *keys = &report->data[3];
-    uint8_t extra = report->len > KEY_REPORT_MIN_LEN ? report->data[KEY_REPORT_MIN_LEN] : 0;
+    static uint8_t prev_mods, prev_keys[A1644_KEY_COUNT], prev_extra;
+    uint8_t mods = report->modifiers;
+    const uint8_t *keys = report->keys;
+    uint8_t extra = report->extra;
 
-    if (keys[0] == 0x01) { // too many keys held: the report has no key data
-        return;
-    }
     for (int bit = 0; bit < 8; bit++) {
         if ((mods ^ prev_mods) & (1 << bit)) {
             print_key(0xE0 + bit, mods & (1 << bit));
         }
     }
-    for (int i = 0; i < KEY_COUNT; i++) {
+    for (int i = 0; i < A1644_KEY_COUNT; i++) {
         if (prev_keys[i] && !contains(keys, prev_keys[i])) {
             print_key(prev_keys[i], false);
         }
     }
-    for (int i = 0; i < KEY_COUNT; i++) {
+    for (int i = 0; i < A1644_KEY_COUNT; i++) {
         if (keys[i] && !contains(prev_keys, keys[i])) {
             print_key(keys[i], true);
         }
     }
-    if ((extra ^ prev_extra) & 0x01) {
-        printf("  %s Eject\n", extra & 0x01 ? "down" : "up  ");
+    if ((extra ^ prev_extra) & A1644_EJECT) {
+        printf("  %s Eject\n", extra & A1644_EJECT ? "down" : "up  ");
     }
-    if ((extra ^ prev_extra) & 0x02) {
-        printf("  %s Fn\n", extra & 0x02 ? "down" : "up  ");
+    if ((extra ^ prev_extra) & A1644_FN) {
+        printf("  %s Fn\n", extra & A1644_FN ? "down" : "up  ");
     }
     prev_mods = mods;
     prev_extra = extra;
-    memcpy(prev_keys, keys, KEY_COUNT);
+    memcpy(prev_keys, keys, A1644_KEY_COUNT);
 }
 
 static void button_task(void *arg)
@@ -123,8 +115,9 @@ void app_main(void)
             printf(" %02x", report.data[i]);
         }
         printf("\n");
-        if (report.len >= KEY_REPORT_MIN_LEN && report.data[0] == KEY_REPORT_ID) {
-            print_changes(&report);
+        const a1644_report_t *keys = a1644_key_report(report.data, report.len);
+        if (keys) {
+            print_changes(keys);
         }
     }
 }

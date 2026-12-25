@@ -1,6 +1,7 @@
 #include "kb_device.h"
 
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -271,9 +272,6 @@ bool kb_device_confirm_pairing(void)
 
 static esp_err_t send(uint8_t report_id, void *data, size_t len)
 {
-    if (!s_ready) {
-        return ESP_ERR_INVALID_STATE;
-    }
     s_sending = true;
     esp_err_t err = esp_hidd_dev_input_set(s_dev, 0, report_id, data, len);
     s_sending = false;
@@ -282,14 +280,23 @@ static esp_err_t send(uint8_t report_id, void *data, size_t len)
 
 esp_err_t kb_device_send(const kb_report_t *report)
 {
-    kb_report_t copy = *report;
-    return send(KEY_REPORT_ID, &copy, sizeof(copy));
-}
+    // The media keys the computer has. They are only sent when they change, so
+    // that they do not slow down typing.
+    static uint16_t sent_media[KB_MEDIA_SLOTS];
 
-esp_err_t kb_device_send_media(const kb_media_t *media)
-{
-    kb_media_t copy = *media;
-    return send(MEDIA_REPORT_ID, &copy, sizeof(copy));
+    if (!s_ready) {
+        memset(sent_media, 0, sizeof(sent_media));
+        return ESP_ERR_INVALID_STATE;
+    }
+    kb_report_t copy = *report;
+    esp_err_t err = send(KEY_REPORT_ID, &copy, offsetof(kb_report_t, media));
+    if (err == ESP_OK && memcmp(sent_media, copy.media, sizeof(sent_media)) != 0) {
+        err = send(MEDIA_REPORT_ID, copy.media, sizeof(copy.media));
+        if (err == ESP_OK) {
+            memcpy(sent_media, copy.media, sizeof(sent_media));
+        }
+    }
+    return err;
 }
 
 void kb_device_forget(void)
