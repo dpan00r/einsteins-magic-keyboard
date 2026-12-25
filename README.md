@@ -61,6 +61,25 @@ pio device monitor
 
 After a restart, press a key to reconnect the keyboard. The LED stays on once both links are up.
 
+### Typing with it
+
+| Keys | Effect |
+|---|---|
+| Tab | Accept the suggestion |
+| Fn + Space | Next mode |
+| Fn + Y | Type the current mode and the time of one model step |
+
+| Mode | Suggestions | Typo fixes |
+|---|---|---|
+| Ghost text (at start) | Appear, selected, when you pause | After the space |
+| Teacher | None | After the space |
+| Tab-only | Typed only when you press Tab | None |
+| Off | None | None |
+
+In every mode except off, Enter is held once if the message seems to contain a secret or abuse. Press it again within 3 seconds to send anyway. The model knows English and assumes a US keyboard layout. Teacher mode has only been tested on a computer so far, not on the board.
+
+### Pairing
+
 | BOOT button | Effect |
 |---|---|
 | Short press | Accept the pairing code |
@@ -82,6 +101,8 @@ report: 01 00 00 0b 00 00 00 00 00 00
 ```
 
 > **The serial output of `keyboard-host` contains everything you type, including passwords.** Don't share logs.
+
+The model code also has tests that run on your computer, with only a C compiler: `keyboard-bridge/test/run.sh`.
 
 Written in C with ESP-IDF 6. Code layout and hardware details are in the [developer notes](CLAUDE.md).
 
