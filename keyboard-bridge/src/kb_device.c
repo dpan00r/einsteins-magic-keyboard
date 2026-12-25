@@ -19,6 +19,15 @@ static const char *TAG = "kb_device";
 #define KEY_REPORT_ID 1
 #define MAX_BONDS 15
 
+// A report waits for the next moment the computer listens, so the interval
+// between those moments sets the delay. Units of 1.25 ms, fastest first:
+// 11.25 ms is the shortest Apple allows for keyboards, 15 ms the usual one.
+static const uint16_t INTERVALS[] = {9, 12};
+#define INTERVAL_COUNT (sizeof(INTERVALS) / sizeof(INTERVALS[0]))
+#define SLOWEST_GOOD_INTERVAL 12
+#define SUPERVISION_TIMEOUT 400 // units of 10 ms
+#define MAX_INTERVAL_REQUESTS 5 // per connection: the computer has the last word
+
 static const uint8_t REPORT_MAP[] = {
     0x05, 0x01,       // Usage Page (Generic Desktop)
     0x09, 0x06,       // Usage (Keyboard)
@@ -83,6 +92,11 @@ static volatile bool s_sending;
 static volatile bool s_confirm_pending;
 static esp_bd_addr_t s_confirm_bda;
 
+// Only used on the Bluetooth task.
+static esp_bd_addr_t s_host_bda;
+static unsigned s_interval;          // index into INTERVALS
+static unsigned s_interval_requests; // sent on this connection
+
 static void advertise(void)
 {
     esp_ble_adv_params_t params = {
@@ -94,6 +108,39 @@ static void advertise(void)
         .adv_filter_policy = ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY,
     };
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_ble_gap_start_advertising(&params));
+}
+
+/* ---------- Connection interval ---------- */
+
+static void request_interval(void)
+{
+    if (s_interval_requests >= MAX_INTERVAL_REQUESTS) {
+        return;
+    }
+    s_interval_requests++;
+    esp_ble_conn_update_params_t params = {
+        .min_int = INTERVALS[s_interval],
+        .max_int = INTERVALS[s_interval],
+        .latency = 0, // be ready at every interval, not only at some
+        .timeout = SUPERVISION_TIMEOUT,
+    };
+    memcpy(params.bda, s_host_bda, ESP_BD_ADDR_LEN);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_ble_gap_update_conn_params(&params));
+}
+
+// Also called when the computer changes the interval by itself, which a Mac does
+// a few seconds after connecting.
+static void on_interval(const struct ble_update_conn_params_evt_param *update)
+{
+    ESP_LOGI(TAG, "connection interval %u.%02u ms, latency %u (status %d)",
+             update->conn_int * 5 / 4, update->conn_int * 125 % 100, update->latency,
+             update->status);
+    if (update->status != ESP_BT_STATUS_SUCCESS && s_interval + 1 < INTERVAL_COUNT) {
+        s_interval++;
+    }
+    if (update->conn_int > SLOWEST_GOOD_INTERVAL || update->latency > 0) {
+        request_interval();
+    }
 }
 
 /* ---------- Bluetooth callbacks ---------- */
@@ -114,6 +161,9 @@ static void on_auth_complete(const esp_ble_auth_cmpl_t *auth)
     s_ready = true;
     status_led_computer(LINK_CONNECTED);
     ESP_LOGI(TAG, "connected and encrypted");
+    s_interval = 0;
+    s_interval_requests = 0;
+    request_interval();
 }
 
 static void gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param)
@@ -150,10 +200,7 @@ static void gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param)
         on_auth_complete(&param->ble_security.auth_cmpl);
         break;
     case ESP_GAP_BLE_UPDATE_CONN_PARAMS_EVT:
-        ESP_LOGI(TAG, "connection interval %u.%02u ms, latency %u",
-                 param->update_conn_params.conn_int * 5 / 4,
-                 param->update_conn_params.conn_int * 125 % 100,
-                 param->update_conn_params.latency);
+        on_interval(&param->update_conn_params);
         break;
     default:
         break;
@@ -192,6 +239,9 @@ static void hid_cb(void *arg, esp_event_base_t base, int32_t id, void *data)
 static void gatts_cb(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if,
                      esp_ble_gatts_cb_param_t *param)
 {
+    if (event == ESP_GATTS_CONNECT_EVT) {
+        memcpy(s_host_bda, param->connect.remote_bda, ESP_BD_ADDR_LEN);
+    }
     esp_hidd_gatts_event_handler(event, gatts_if, param);
     if (event == ESP_GATTS_DISCONNECT_EVT && s_sending) {
         esp_ble_gatts_cb_param_t done = {0};

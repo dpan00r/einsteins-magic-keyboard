@@ -223,6 +223,13 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         }
         break;
     }
+    case ESP_BT_GAP_MODE_CHG_EVT:
+        // In sniff mode the keyboard can only send once per interval.
+        if (is_target(param->mode_chg.bda)) {
+            ESP_LOGI(TAG, "keyboard link mode %d, interval %u us", param->mode_chg.mode,
+                     param->mode_chg.interval * 625U);
+        }
+        break;
     default:
         break;
     }
@@ -457,11 +464,14 @@ static void control_task(void *arg)
             continue;
         }
 
-        // Known keyboard: call it, then leave time for it to call us.
-        if (!s_connected) {
+        // Known keyboard: leave time for it to call us, then call it. If both call
+        // at once, ESP-IDF 6.0.1 stays in its connecting state and ignores all our
+        // later calls, until the keyboard calls again.
+        if (!wait_connected(10000) && !s_connected) {
             esp_bt_hid_host_connect(s_target);
+            wait_connected(20000);
         }
-        if (wait_connected(20000) || wait_connected(10000)) {
+        if (s_connected) {
             stay_connected();
         }
     }

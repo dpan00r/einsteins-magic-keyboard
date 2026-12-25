@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
 - `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
 - `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac and with an Android phone, one at a time (only one device is remembered).
-- `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. Typing through to a computer is not tested yet.
+- `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. Typing through to the Mac works, but the user reported a long delay; see "Typing delay" below for the cause and the fix.
 
 Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, in testing), then the prediction. The prediction has open design questions, so ask the user.
 
@@ -37,7 +37,10 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
 - Fn and Eject are not forwarded. Never log which keys were pressed; the log only has counts, delays and free RAM.
 - BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.
-- Measured with the A1644 connected and no computer: app 865 KB, about 152 KB RAM free, largest block 110 KB.
+- Typing delay, measured on 2026-12-25 with both links up: the Mac sets a 15 ms interval with latency 22, and the ESP32 then took 313 ms on average until a report was acknowledged. `kb_device.c` asks for latency 0 again whenever the computer changes it: 27 ms on average. The Mac refuses 11.25 ms and accepts 15 ms.
+- `kb_host.c` gives a saved keyboard 10 seconds to call before calling it. When both call at once, ESP-IDF 6.0.1 stays in its connecting state and ignores later calls (handle 255 in the log). To test, hold the board in reset for 5 to 15 seconds.
+- The A1644 chooses a 15 ms sniff interval itself, so Bluedroid's sniff settings have no effect.
+- The 36 KB model from https://github.com/narasim-teja/makes-sense, timed on this board with both links up: 3.2 ms a step from flash, 2.3 ms with the weights in RAM (9.9 and 7.3 ms before the speed settings in `sdkconfig.defaults`). Running it on core 1 did not slow the reports. It is not part of the bridge yet.
 
 ## Hardware
 

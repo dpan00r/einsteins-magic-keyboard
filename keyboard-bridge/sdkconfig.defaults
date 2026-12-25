@@ -16,3 +16,21 @@ CONFIG_BT_SDP_COMMON_ENABLED=y
 
 CONFIG_BT_BLE_ENABLED=y
 CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
+
+# Speed: full clock, -O2, and four times the default flash bandwidth. The flash
+# settings must match platformio.ini.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+# 1 ms ticks, so that short waits are short
+CONFIG_FREERTOS_HZ=1000
+
+# Memory: leave out what is unused (this firmware never scans for or connects to
+# Low Energy devices). BT_BLE_DYNAMIC_ENV_MEMORY stays off: measured, it left less
+# free RAM and smaller blocks.
+CONFIG_BT_GATTC_ENABLE=n
+CONFIG_BT_BLE_42_SCAN_EN=n
+CONFIG_BT_BLE_42_DTM_TEST_EN=n
+CONFIG_BTDM_BLE_SCAN_DUPL=n
+CONFIG_BT_ACL_CONNECTIONS=2
