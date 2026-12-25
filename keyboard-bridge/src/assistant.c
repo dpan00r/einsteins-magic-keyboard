@@ -116,25 +116,32 @@ static bool has_media(const kb_report_t *report, uint16_t usage)
     return false;
 }
 
-// In the order that Fn + Space goes through them.
+// In the order that Fn + Space goes through them. The first is what kb_open sets.
+// Teacher is not in the original: ghost text that never suggests, so only its
+// fixes are left.
 static const struct {
     kb_mode_t mode;
+    bool suggests;
     const char *name;
-} MODES[] = {{KB_GHOST_TEXT, "ghost text"}, {KB_TAB_ONLY, "tab-only"}, {KB_OFF, "off"}};
+} MODES[] = {
+    {KB_GHOST_TEXT, true, "ghost text"},
+    {KB_GHOST_TEXT, false, "teacher"},
+    {KB_TAB_ONLY, true, "tab-only"},
+    {KB_OFF, false, "off"},
+};
 #define MODE_COUNT (sizeof(MODES) / sizeof(MODES[0]))
 
-static size_t mode_index(void)
-{
-    size_t i = 0;
-    while (MODES[i].mode != kb_mode()) {
-        i++;
-    }
-    return i;
-}
+static size_t s_mode; // in MODES
 
 static void next_mode(void)
 {
-    kb_set_mode(MODES[(mode_index() + 1) % MODE_COUNT].mode);
+    s_mode = (s_mode + 1) % MODE_COUNT;
+    kb_set_mode(MODES[s_mode].mode);
+    if (!MODES[s_mode].suggests) {
+        // kb_set_mode does neither when its own mode stays the same.
+        kb_suggest_stop();
+        kb_suggest_withdraw();
+    }
     drain(); // removes a suggestion shown in the mode before
 }
 
@@ -160,7 +167,7 @@ static void type_status(void)
     let_go();
     unsigned tenths = time_model();
     char text[32];
-    snprintf(text, sizeof(text), "%s, %u.%u ms", MODES[mode_index()].name, tenths / 10, tenths % 10);
+    snprintf(text, sizeof(text), "%s, %u.%u ms", MODES[s_mode].name, tenths / 10, tenths % 10);
     typist_type(text); // the model reads on after the next space
 }
 
@@ -315,6 +322,9 @@ bool assistant_work(void)
     if (typist_failed()) {
         assistant_forget();
     }
+    if (!MODES[s_mode].suggests) {
+        kb_suggest_hush(); // every key allows a suggestion again
+    }
     kb_work(s_clock());
     drain();
     return ms_busy() || kb_fix_busy() || kb_suggest_busy();
@@ -338,6 +348,7 @@ bool assistant_start(const uint8_t *model, const uint8_t *words, const uint8_t *
 {
     typist_start(send);
     s_clock = clock;
+    s_mode = 0;
     s_ready = kb_open(model, words, guard);
     return s_ready;
 }

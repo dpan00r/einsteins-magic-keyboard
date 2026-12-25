@@ -268,6 +268,7 @@ int main(int argc, char **argv)
     type("see you tomo");
     s_globe_alone = 0;
     fn_tap(SPACE);
+    fn_tap(SPACE);
     settle(1000);
     check(kb_mode() == KB_TAB_ONLY && text_is("see you tomo", 0) && !s_globe_alone,
           "Fn + Space: Tab-only shows nothing");
@@ -279,6 +280,40 @@ int main(int argc, char **argv)
     check(kb_mode() == KB_OFF && s_selected == 0, "off");
 
     fresh();
+    type("see you tomo");
+    settle(1000);
+    bool suggested = s_selected > 0;
+    fn_tap(SPACE);
+    settle(1000);
+    check(suggested && text_is("see you tomo", 0), "teacher removes a suggestion shown before");
+    type("row i think teh ");
+    settle(1000);
+    check(text_is("see you tomorow i think the ", 0), // not sure enough of the first
+          "teacher fixes a typo and suggests nothing");
+    type("see you tomo");
+    settle(1000);
+    int length = s_length;
+    tap(0, TAB);
+    check(s_length == length + 1 && s_text[length] == '\t', "teacher passes Tab on");
+
+    // Switched at every moment while a suggestion is worked out.
+    bool silent = true;
+    for (int steps = 0; steps < 400; steps++) {
+        fresh();
+        type("see you tomo");
+        settle(260);
+        s_now += 100;
+        for (int i = 0; i < steps; i++) {
+            assistant_work();
+        }
+        fn_tap(SPACE);
+        settle(1000);
+        silent &= text_is("see you tomo", 0);
+    }
+    check(silent, "teacher stops a suggestion being worked out");
+
+    fresh();
+    fn_tap(SPACE);
     fn_tap(SPACE);
     type("i think teh ");
     settle(1000);
@@ -310,7 +345,9 @@ int main(int argc, char **argv)
     fn_tap(0x1C);
     fn_tap(SPACE);
     fn_tap(0x1C);
-    check(text_is("ghost text, 0.0 mstab-only, 0.0 msoff, 0.0 ms", 0), "Fn + Y");
+    fn_tap(SPACE);
+    fn_tap(0x1C);
+    check(text_is("ghost text, 0.0 msteacher, 0.0 mstab-only, 0.0 msoff, 0.0 ms", 0), "Fn + Y");
     fn_tap(SPACE);
     type(" see you tomo");
     settle(1000);
