@@ -19,7 +19,7 @@ This setup utilizes the keyboard together with the ESP32 to be standalone, so no
 ## How it works
 
 ```text
-Magic Keyboard ──Bluteooth Classic──> ESP32 + transformer ──BLE──> laptop
+Magic Keyboard ──Bluetooth Classic──> ESP32 + transformer ──BLE──> laptop
 ```
 
 1. **Receive.** The ESP32 acts as a Bluetooth Classic HID host, the role a computer normally plays, and reads the raw key reports.
