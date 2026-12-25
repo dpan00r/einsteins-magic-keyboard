@@ -360,14 +360,28 @@ static bool wait_connected(uint32_t timeout_ms)
             remember_target();
         }
         if (ev.type == EV_AUTH && !ev.ok && s_paired) {
-            ESP_LOGW(TAG, "the keyboard no longer accepts this pairing. Hold BOOT for "
-                          "8 seconds to forget it and pair again.");
+            ESP_LOGW(TAG, "the keyboard no longer accepts this pairing. Forget it with "
+                          "the BOOT button and pair again.");
             status_led_keyboard(LINK_ERROR);
         }
         if (ev.type == EV_OPEN) {
             return ev.ok;
         }
     }
+}
+
+// Leaves the saved keyboard time to call us. A failed call does not end the
+// wait, because the keyboard may be about to try again.
+static bool wait_for_call(uint32_t timeout_ms)
+{
+    TickType_t start = xTaskGetTickCount();
+    TickType_t total = pdMS_TO_TICKS(timeout_ms);
+    TickType_t used = 0;
+    while (!s_connected && used < total) {
+        wait_connected(pdTICKS_TO_MS(total - used));
+        used = xTaskGetTickCount() - start;
+    }
+    return s_connected;
 }
 
 static bool find_keyboard(esp_bd_addr_t out)
@@ -464,10 +478,9 @@ static void control_task(void *arg)
             continue;
         }
 
-        // Known keyboard: leave time for it to call us, then call it. If both call
-        // at once, ESP-IDF 6.0.1 stays in its connecting state and ignores all our
+        // Known keyboard: let it call us, and only then call it. If both call at once, ESP-IDF 6.0.1 stays in its connecting state and ignores all our
         // later calls, until the keyboard calls again.
-        if (!wait_connected(10000) && !s_connected) {
+        if (!wait_for_call(10000)) {
             esp_bt_hid_host_connect(s_target);
             wait_connected(20000);
         }
@@ -481,6 +494,7 @@ void kb_host_start(kb_report_cb_t on_report, kb_lost_cb_t on_lost)
 {
     s_on_report = on_report;
     s_on_lost = on_lost;
+    status_led_keyboard(LINK_MISSING);
     s_events = xQueueCreate(32, sizeof(ev_t));
     assert(s_events);
 

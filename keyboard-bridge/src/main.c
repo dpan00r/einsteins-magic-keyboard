@@ -2,9 +2,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "bluetooth.h"
 #include "driver/gpio.h"
-#include "esp_bt.h"
-#include "esp_bt_main.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -13,7 +12,6 @@
 #include "freertos/task.h"
 #include "kb_device.h"
 #include "kb_host.h"
-#include "nvs_flash.h"
 #include "status_led.h"
 
 static const char *TAG = "bridge";
@@ -79,7 +77,8 @@ static esp_err_t send_with_retry(const kb_report_t *report)
 }
 
 // Passes keys on. Keys pressed while no computer is connected are discarded.
-// Logs only counts and timing, never which keys were pressed.
+// Logs only counts and timing, never which keys were pressed. The time ends when
+// Bluetooth accepts a report; the wait for the computer comes on top of it.
 static void forward_task(void *arg)
 {
     uint32_t sent = 0, failed = 0;
@@ -103,7 +102,7 @@ static void forward_task(void *arg)
         }
         last_log = now;
         ESP_LOGI(TAG, "sent %" PRIu32 ", failed %" PRIu32 ", dropped %" PRIu32
-                 ", delay avg %lld us, max %lld us",
+                 ", handed to Bluetooth after avg %lld us, max %lld us",
                  sent, failed, s_dropped, sent ? total_us / sent : 0, max_us);
         ESP_LOGI(TAG, "free RAM %u, lowest %u, largest block %u",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
@@ -140,31 +139,14 @@ static void handle_button(void)
     }
 }
 
-static void bluetooth_start(void)
-{
-    esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_bt_controller_init(&bt_cfg));
-    ESP_ERROR_CHECK(esp_bt_controller_enable(ESP_BT_MODE_BTDM));
-    esp_bluedroid_config_t bluedroid_cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_bluedroid_init_with_cfg(&bluedroid_cfg));
-    ESP_ERROR_CHECK(esp_bluedroid_enable());
-}
-
 void app_main(void)
 {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(err);
-
     gpio_reset_pin(BOOT_BUTTON); // input with pull-up
     gpio_set_direction(BOOT_BUTTON, GPIO_MODE_INPUT);
     s_queue = xQueueCreate(32, sizeof(item_t));
     assert(s_queue);
     status_led_start();
-    bluetooth_start();
+    bluetooth_start(ESP_BT_MODE_BTDM);
     kb_device_start();
     kb_host_start(on_report, on_keyboard_lost);
     xTaskCreate(forward_task, "forward", 4096, NULL, 6, NULL);

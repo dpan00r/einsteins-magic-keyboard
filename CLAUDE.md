@@ -11,6 +11,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, in testing), then the prediction. The prediction has open design questions, so ask the user.
 
+## Shared code (`components/`)
+
+- `board` (NVS, Bluetooth start, LED), `kb_host` (link to the A1644) and `kb_device` (link to the computer) are used by all three firmwares, each of which only has its own `main.c`. A change here affects every firmware that uses it: build them all. After the move to `components/` on 2026-12-25, only `keyboard-bridge` was run on the board; the other two were only built.
+- Each firmware lists its components in its top `CMakeLists.txt` with `list(APPEND EXTRA_COMPONENT_DIRS ...)`. `set` would remove PlatformIO's own entries.
+
 ## Firmware (`keyboard-host/src`)
 
 - `kb_host.c`: finding, pairing and reconnecting. Reports leave through one callback, which is where later features attach.
@@ -24,7 +29,7 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 ## Firmware (`keyboard-device/src`)
 
 - The laptop link uses Bluetooth Low Energy, not Classic: in ESP-IDF the Classic HID host and HID device register the same L2CAP channels, so they cannot run together. BLE also works with phones.
-- `kb_device.c`: advertising, pairing and sending reports. `main.c`: BOOT button and test word. The LED code is compiled from `keyboard-host/src`.
+- `kb_device.c`: advertising, pairing and sending reports. `main.c`: BOOT button and test word.
 - Pairing shows a code on the computer and on serial; a short press on BOOT accepts it. Pairing without a code is refused, and so is any new pairing once a computer is saved.
 - Once connected, a short press on BOOT types "hello". Holding it for 3 seconds forgets the computer; remove the keyboard on the computer too.
 - Reports are only sent after encryption is confirmed (`s_ready`). `esp_hid` alone does not check this.
@@ -32,12 +37,12 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 
 ## Firmware (`keyboard-bridge/src`)
 
-- `kb_host.c` and `kb_device.c` are adapted copies; the other two firmwares stay unchanged as fallbacks. `main.c` starts Bluetooth, forwards reports and handles BOOT.
+- `main.c` forwards reports and handles BOOT; the rest is in `components/`.
 - Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives. Losing the A1644 sends "all keys released".
 - `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
 - Fn and Eject are not forwarded. Never log which keys were pressed; the log only has counts, delays and free RAM.
 - BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.
-- Typing delay, measured on 2026-12-25 with both links up: the Mac sets a 15 ms interval with latency 22, and the ESP32 then took 313 ms on average until a report was acknowledged. `kb_device.c` asks for latency 0 again whenever the computer changes it: 27 ms on average. The Mac refuses 11.25 ms and accepts 15 ms.
+- Typing delay, measured on 2026-12-25 with both links up: the Mac sets a 15 ms interval with latency 22, and the ESP32 then took 313 ms on average until a report was acknowledged. `kb_device.c` asks for 15 ms and latency 0 again whenever the computer changes it, up to five times per connection: 27 ms on average. The Mac refused 11.25 ms.
 - `kb_host.c` gives a saved keyboard 10 seconds to call before calling it. When both call at once, ESP-IDF 6.0.1 stays in its connecting state and ignores later calls (handle 255 in the log). To test, hold the board in reset for 5 to 15 seconds.
 - The A1644 chooses a 15 ms sniff interval itself, so Bluedroid's sniff settings have no effect.
 - The 36 KB model from https://github.com/narasim-teja/makes-sense, timed on this board with both links up: 3.2 ms a step from flash, 2.3 ms with the weights in RAM (9.9 and 7.3 ms before the speed settings in `sdkconfig.defaults`). Running it on core 1 did not slow the reports. It is not part of the bridge yet.
@@ -50,14 +55,14 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - Plugging the A1644 directly into the Mac by cable can pair it with the Mac.
 - **LED:** the user chose the built-in LED over an external RGB LED. GPIO 2, confirmed with `blink-test`.
 
-LED in `keyboard-host` and `keyboard-device` (the patterns for `keyboard-bridge` are in its `status_led.h`):
+LED in `keyboard-host` and `keyboard-device` (the patterns for `keyboard-bridge` are in `components/board/include/status_led.h`):
 
 | LED pattern | Meaning |
 |---|---|
 | Slow blink | Searching |
 | Fast blink | Pairing, or waiting for a code to be typed |
 | Solid on | Connected |
-| Two short flashes, then a pause | Error |
+| Three short flashes, then a pause | Error |
 
 ## Toolchain
 

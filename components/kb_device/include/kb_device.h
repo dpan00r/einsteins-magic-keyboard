@@ -13,7 +13,7 @@ typedef struct {
 } kb_report_t;
 
 // Makes the board a Bluetooth keyboard that one computer or phone can pair
-// with. NVS must be initialised.
+// with. Call bluetooth_start first.
 void kb_device_start(void);
 
 // Accepts the pairing whose code is being shown. False if there is none.

@@ -3,14 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bluetooth.h"
 #include "driver/gpio.h"
+#include "esp_gap_bt_api.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "kb_host.h"
 #include "keymap.h"
-#include "nvs_flash.h"
 #include "status_led.h"
 
 #define BOOT_BUTTON GPIO_NUM_0
@@ -34,6 +35,11 @@ static void on_report(const uint8_t *data, size_t len)
     report_t report = {.len = len > sizeof(report.data) ? sizeof(report.data) : len};
     memcpy(report.data, data, report.len);
     xQueueSend(s_reports, &report, 0);
+}
+
+// Nothing to do: this firmware only prints what the keyboard sends.
+static void on_lost(void)
+{
 }
 
 static void print_key(uint8_t usage, bool down)
@@ -99,17 +105,12 @@ static void button_task(void *arg)
 
 void app_main(void)
 {
-    esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(err);
-
     s_reports = xQueueCreate(32, sizeof(report_t));
     assert(s_reports);
     status_led_start();
-    kb_host_start(on_report);
+    bluetooth_start(ESP_BT_MODE_CLASSIC_BT);
+    ESP_ERROR_CHECK(esp_bt_gap_set_device_name("ESP32 Keyboard Host"));
+    kb_host_start(on_report, on_lost);
     xTaskCreate(button_task, "button", 3072, NULL, 3, NULL);
 
     report_t report;

@@ -1,4 +1,3 @@
-idf_component_register(SRCS "main.c" "kb_host.c" "keymap.c" "scan_log.c"
-                            "status_led.c"
+idf_component_register(SRCS "main.c" "keymap.c"
                        INCLUDE_DIRS "."
-                       REQUIRES bt nvs_flash esp_driver_gpio)
+                       REQUIRES board kb_host esp_driver_gpio)

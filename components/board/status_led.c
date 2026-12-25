@@ -11,8 +11,8 @@
 
 typedef enum { OFF, SOLID, FLICKER, FAST, SLOW, FLASH_1, FLASH_2, FLASH_3 } pattern_t;
 
-static volatile link_state_t s_keyboard = LINK_MISSING;
-static volatile link_state_t s_computer = LINK_MISSING;
+static volatile link_state_t s_keyboard = LINK_UNUSED;
+static volatile link_state_t s_computer = LINK_UNUSED;
 static volatile hold_t s_hold = HOLD_NONE;
 
 static pattern_t choose(link_state_t keyboard, link_state_t computer, hold_t hold)
@@ -25,6 +25,11 @@ static pattern_t choose(link_state_t keyboard, link_state_t computer, hold_t hol
     }
     if (keyboard == LINK_PAIRING || computer == LINK_PAIRING) {
         return FAST;
+    }
+    if (keyboard == LINK_UNUSED) {
+        keyboard = computer;
+    } else if (computer == LINK_UNUSED) {
+        computer = keyboard;
     }
     if (keyboard == computer) {
         return keyboard == LINK_CONNECTED ? SOLID : SLOW;

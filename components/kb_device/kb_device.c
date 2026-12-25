@@ -20,11 +20,9 @@ static const char *TAG = "kb_device";
 #define MAX_BONDS 15
 
 // A report waits for the next moment the computer listens, so the interval
-// between those moments sets the delay. Units of 1.25 ms, fastest first:
-// 11.25 ms is the shortest Apple allows for keyboards, 15 ms the usual one.
-static const uint16_t INTERVALS[] = {9, 12};
-#define INTERVAL_COUNT (sizeof(INTERVALS) / sizeof(INTERVALS[0]))
-#define SLOWEST_GOOD_INTERVAL 12
+// between those moments sets the delay. 15 ms is the fastest a Mac accepted
+// (it refused 11.25 ms).
+#define INTERVAL 12 // units of 1.25 ms
 #define SUPERVISION_TIMEOUT 400 // units of 10 ms
 #define MAX_INTERVAL_REQUESTS 5 // per connection: the computer has the last word
 
@@ -94,7 +92,6 @@ static esp_bd_addr_t s_confirm_bda;
 
 // Only used on the Bluetooth task.
 static esp_bd_addr_t s_host_bda;
-static unsigned s_interval;          // index into INTERVALS
 static unsigned s_interval_requests; // sent on this connection
 
 static void advertise(void)
@@ -115,12 +112,13 @@ static void advertise(void)
 static void request_interval(void)
 {
     if (s_interval_requests >= MAX_INTERVAL_REQUESTS) {
+        ESP_LOGW(TAG, "the computer keeps a slow connection, so typing may lag");
         return;
     }
     s_interval_requests++;
     esp_ble_conn_update_params_t params = {
-        .min_int = INTERVALS[s_interval],
-        .max_int = INTERVALS[s_interval],
+        .min_int = INTERVAL,
+        .max_int = INTERVAL,
         .latency = 0, // be ready at every interval, not only at some
         .timeout = SUPERVISION_TIMEOUT,
     };
@@ -135,10 +133,7 @@ static void on_interval(const struct ble_update_conn_params_evt_param *update)
     ESP_LOGI(TAG, "connection interval %u.%02u ms, latency %u (status %d)",
              update->conn_int * 5 / 4, update->conn_int * 125 % 100, update->latency,
              update->status);
-    if (update->status != ESP_BT_STATUS_SUCCESS && s_interval + 1 < INTERVAL_COUNT) {
-        s_interval++;
-    }
-    if (update->conn_int > SLOWEST_GOOD_INTERVAL || update->latency > 0) {
+    if (update->conn_int > INTERVAL || update->latency > 0) {
         request_interval();
     }
 }
@@ -161,7 +156,6 @@ static void on_auth_complete(const esp_ble_auth_cmpl_t *auth)
     s_ready = true;
     status_led_computer(LINK_CONNECTED);
     ESP_LOGI(TAG, "connected and encrypted");
-    s_interval = 0;
     s_interval_requests = 0;
     request_interval();
 }
@@ -294,6 +288,7 @@ static void set_security(esp_ble_sm_param_t param, uint8_t value)
 
 void kb_device_start(void)
 {
+    status_led_computer(LINK_MISSING);
     s_paired = esp_ble_get_bond_device_num() > 0;
 
     ESP_ERROR_CHECK(esp_ble_gap_register_callback(gap_cb));
