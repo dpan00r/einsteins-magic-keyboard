@@ -1,6 +1,6 @@
 <h1 align="center">Einstein's Magic Keyboard</h1>
 
-<p align="center"><strong>Magic Keyboard + ESP32 w/Transformer &gt; Autocorrect</strong></p>
+<p align="center"><strong>An ESP32 between an Apple Magic Keyboard and a computer with a tiny on-device transformer for typo fixes and word completion</strong></p>
 
 <p align="center">
   <a href="#how-it-works"><strong>How it works</strong></a> ·
@@ -14,14 +14,13 @@
   <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the ESP32 predicts the next key" width="800">
 </p>
 
-An experiment: can an ESP32 run a tiny transformer that predicts your next key, sitting between an Apple Magic Keyboard and a laptop?
-
-**Why not run it on the laptop?** Because the keyboard should be standalone: no software on the laptop and no cloud.
+**Why is this cool:**
+This setup utilizes the keyboard together with the ESP32 to be standalone, so no software on the laptop and no cloud is required. This project also proves the point that even small devices like the ESP32 are capable of running inference in an actual use case :)
 
 ## How it works
 
 ```text
-Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──> laptop
+Magic Keyboard ──Bluteooth Classic──> ESP32 + transformer ──BLE──> laptop
 ```
 
 1. **Receive.** The ESP32 acts as a Bluetooth Classic HID host, the role a computer normally plays, and reads the raw key reports.
@@ -34,7 +33,7 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 - [x] Decode key reports and print them over USB serial
 - [x] Bluetooth link to a laptop or phone
 - [x] Both links at once, including Fn, Eject and the media keys
-- [ ] Word completion, typo fixes and a guard on Enter, with the model from [makes-sense](https://github.com/narasim-teja/makes-sense) (in testing)
+- [x] Word completion, typo fixes and a guard on Enter, with the model from [makes-sense](https://github.com/narasim-teja/makes-sense)
 - [ ] Support for all Magic Keyboards, not only the A1644
 - [ ] Support for all keyboard layouts, not only US
 - [ ] Support for the S1 model
@@ -117,4 +116,4 @@ Apple, Mac and Magic Keyboard are trademarks of Apple Inc., registered in the U.
 
 ## Thanks
 
-Thanks to [@narasim-teja](https://github.com/narasim-teja) for inspiring me with [his X post](https://x.com/narasim_reddy/status/2132310626848399662).
+Thanks to [@narasim-teja](https://github.com/narasim-teja) for inspiring me with his really cool [project](https://x.com/narasim_reddy/status/2132310626848399662).
