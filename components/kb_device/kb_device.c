@@ -101,6 +101,7 @@ static uint8_t s_adv_data[] = {
 static esp_hidd_dev_t *s_dev;
 static volatile bool s_paired; // a host is saved, so new pairings are refused
 static volatile bool s_ready;  // that host is connected and the link is encrypted
+static volatile unsigned s_connections; // counts them, so that a new one is noticed
 static volatile bool s_sending;
 static volatile bool s_confirm_pending;
 static esp_bd_addr_t s_confirm_bda;
@@ -168,6 +169,7 @@ static void on_auth_complete(const esp_ble_auth_cmpl_t *auth)
         return;
     }
     s_paired = true;
+    s_connections++;
     s_ready = true;
     status_led_computer(LINK_CONNECTED);
     ESP_LOGI(TAG, "connected and encrypted");
@@ -280,13 +282,17 @@ static esp_err_t send(uint8_t report_id, void *data, size_t len)
 
 esp_err_t kb_device_send(const kb_report_t *report)
 {
-    // The media keys the computer has. They are only sent when they change, so
-    // that they do not slow down typing.
+    // The media keys the computer has, none on a new connection. They are only
+    // sent when they change, so that they do not slow down typing.
     static uint16_t sent_media[KB_MEDIA_SLOTS];
+    static unsigned connection;
 
     if (!s_ready) {
-        memset(sent_media, 0, sizeof(sent_media));
         return ESP_ERR_INVALID_STATE;
+    }
+    if (connection != s_connections) {
+        connection = s_connections;
+        memset(sent_media, 0, sizeof(sent_media));
     }
     kb_report_t copy = *report;
     esp_err_t err = send(KEY_REPORT_ID, &copy, offsetof(kb_report_t, media));

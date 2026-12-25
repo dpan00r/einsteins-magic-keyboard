@@ -13,8 +13,11 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 
 ## Shared code (`components/`)
 
-- `board` (NVS, Bluetooth start, LED), `kb_host` (link to the A1644) and `kb_device` (link to the computer) are used by all three firmwares, each of which only has its own `main.c`. A change here affects every firmware that uses it: build them all. After the move to `components/` on 2026-12-25, only `keyboard-bridge` was run on the board; the other two were only built.
+- `board` (NVS, Bluetooth start, LED, BOOT button), `kb_host` (link to the A1644) and `kb_device` (link to the computer) are used by all three firmwares, each of which only has its own `main.c`. A change here affects every firmware that uses it: build them all. After the move to `components/` on 2026-12-25, only `keyboard-bridge` was run on the board; the other two were only built.
 - Each firmware lists its components in its top `CMakeLists.txt` with `list(APPEND EXTRA_COMPONENT_DIRS ...)`. `set` would remove PlatformIO's own entries.
+
+- `partitions.csv` in the top folder is shared by all three firmwares.
+- When the A1644 disconnects, `kb_host` itself sends an empty key report, so no firmware has to release keys.
 
 ## Firmware (`keyboard-host/src`)
 
@@ -23,7 +26,7 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - `main.c`: prints raw and decoded reports. Holding BOOT for 3 seconds forgets the keyboard.
 - Only vendor `0x004C`, product `0x0267` (A1644) is allowed. The ID is read over SDP before pairing. Keep this check: the ESP-IDF HID host accepts incoming connections from any device by default.
 - Pairing is refused once a keyboard is saved, so a device copying its address cannot replace it. To pair again, hold BOOT.
-- The A1644 pairs without a code. Key reports are 10 bytes with ID `0x01` (layout in `components/kb_host/include/a1644_report.h`); report `0x90` appears to carry the battery level.
+- The A1644 pairs without a code. Requests for a PIN (the old way of pairing) are always refused. Key reports are 10 bytes with ID `0x01` (layout in `components/kb_host/include/a1644_report.h`); report `0x90` appears to carry the battery level.
 - The serial output contains everything typed on the A1644. Do not commit or share logs.
 
 ## Firmware (`keyboard-device/src`)
@@ -41,7 +44,7 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - The A1644 only reports F1 to F12 and the state of Fn. macOS translates these itself only for keyboards with Apple's vendor ID, so `apple_keys.c` does it: top row = printed functions, Fn + top row = F1 to F12, Fn + arrows/Backspace/Return = Home/End/Page Up/Page Down/forward delete/Enter. F5 and F6 have no printed function. The macOS setting "Use F1, F2, etc. keys as standard function keys" is not expected to have an effect.
 - Fn is sent as the Globe key (consumer usage `0x29D`), because Apple's open-source driver ignores Apple's own Fn usage from other vendors. Media keys, Eject and Globe share report 2.
 - Added on 2026-12-25, and the user confirmed that the keys work after pairing the Mac again.
-- Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives. Losing the A1644 sends "all keys released".
+- Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives.
 - `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
 - Never log which keys were pressed; the log only has counts, delays and free RAM.
 - BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.

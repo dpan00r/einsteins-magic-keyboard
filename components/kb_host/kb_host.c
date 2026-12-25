@@ -5,12 +5,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "a1644_report.h"
 #include "esp_bt_device.h"
 #include "esp_check.h"
 #include "esp_gap_bt_api.h"
 #include "esp_hidh_api.h"
 #include "esp_log.h"
-#include "esp_random.h"
 #include "esp_sdp_api.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -44,7 +44,6 @@ typedef struct {
 
 static QueueHandle_t s_events;
 static kb_report_cb_t s_on_report;
-static kb_lost_cb_t s_on_lost;
 
 // The approved keyboard. Written by the control task before it connects.
 static esp_bd_addr_t s_target;
@@ -52,6 +51,12 @@ static volatile bool s_has_target;
 static volatile bool s_paired;
 static volatile uint8_t s_handle;
 static volatile bool s_connected;
+
+static void set_target(const uint8_t *bda)
+{
+    memcpy(s_target, bda, ESP_BD_ADDR_LEN);
+    s_has_target = true;
+}
 
 static bool is_target(const uint8_t *bda)
 {
@@ -76,12 +81,6 @@ static void set_connectable(bool on)
 {
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_bt_gap_set_scan_mode(
         on ? ESP_BT_CONNECTABLE : ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE));
-}
-
-static void show_code(const char *code)
-{
-    status_led_keyboard(LINK_PAIRING);
-    printf("\n*** On the A1644, type %s and press Return ***\n\n", code);
 }
 
 /* ---------- Saved keyboard ---------- */
@@ -117,35 +116,33 @@ static void save(const uint8_t *bda)
     }
 }
 
-// Removes every stored pairing except keep (NULL removes all).
-// Returns true if keep is paired.
-static bool prune_bonds(const uint8_t *keep)
+// Reads the stored pairings and returns how many there are.
+static int list_bonds(esp_bd_addr_t list[MAX_BONDS])
 {
-    static esp_bd_addr_t list[MAX_BONDS];
     int count = MAX_BONDS;
-    bool found = false;
     if (esp_bt_gap_get_bond_device_num() <= 0 ||
         esp_bt_gap_get_bond_device_list(&count, list) != ESP_OK) {
-        return false;
+        return 0;
     }
+    return count;
+}
+
+// Removes every stored pairing except keep (NULL removes all).
+static void prune_bonds(const uint8_t *keep)
+{
+    esp_bd_addr_t list[MAX_BONDS];
+    int count = list_bonds(list);
     for (int i = 0; i < count; i++) {
-        if (keep && memcmp(list[i], keep, ESP_BD_ADDR_LEN) == 0) {
-            found = true;
-        } else {
+        if (!keep || memcmp(list[i], keep, ESP_BD_ADDR_LEN) != 0) {
             esp_bt_gap_remove_bond_device(list[i]);
         }
     }
-    return found;
 }
 
 static bool is_bonded(const uint8_t *bda)
 {
-    static esp_bd_addr_t list[MAX_BONDS];
-    int count = MAX_BONDS;
-    if (esp_bt_gap_get_bond_device_num() <= 0 ||
-        esp_bt_gap_get_bond_device_list(&count, list) != ESP_OK) {
-        return false;
-    }
+    esp_bd_addr_t list[MAX_BONDS];
+    int count = list_bonds(list);
     for (int i = 0; i < count; i++) {
         if (memcmp(list[i], bda, ESP_BD_ADDR_LEN) == 0) {
             return true;
@@ -158,10 +155,16 @@ void kb_host_forget(void)
 {
     ESP_LOGW(TAG, "forgetting the saved keyboard and restarting");
     nvs_handle_t nvs;
-    if (nvs_open("kb_host", NVS_READWRITE, &nvs) == ESP_OK) {
-        nvs_erase_all(nvs);
-        nvs_commit(nvs);
+    esp_err_t err = nvs_open("kb_host", NVS_READWRITE, &nvs);
+    if (err == ESP_OK) {
+        err = nvs_erase_all(nvs);
+        if (err == ESP_OK) {
+            err = nvs_commit(nvs);
+        }
         nvs_close(nvs);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "could not erase the saved keyboard: %s", esp_err_to_name(err));
     }
     prune_bonds(NULL);
     vTaskDelay(pdMS_TO_TICKS(1000)); // bond removal finishes in the background
@@ -202,9 +205,9 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         break;
     case ESP_BT_GAP_KEY_NOTIF_EVT:
         if (may_pair(param->key_notif.bda)) {
-            char code[8];
-            snprintf(code, sizeof(code), "%06" PRIu32, param->key_notif.passkey);
-            show_code(code);
+            status_led_keyboard(LINK_PAIRING);
+            printf("\n*** On the A1644, type %06" PRIu32 " and press Return ***\n\n",
+                   param->key_notif.passkey);
         }
         break;
     case ESP_BT_GAP_CFM_REQ_EVT: {
@@ -218,16 +221,9 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         esp_bt_gap_ssp_passkey_reply(param->key_req.bda, false, 0);
         break;
     case ESP_BT_GAP_PIN_REQ_EVT: {
+        // The old way of pairing, which the A1644 does not use.
         esp_bt_pin_code_t pin = {0};
-        if (!may_pair(param->pin_req.bda)) {
-            esp_bt_gap_pin_reply(param->pin_req.bda, false, 0, pin);
-            break;
-        }
-        char code[8];
-        snprintf(code, sizeof(code), "%06" PRIu32, esp_random() % 1000000);
-        memcpy(pin, code, 6);
-        show_code(code);
-        esp_bt_gap_pin_reply(param->pin_req.bda, true, 6, pin);
+        esp_bt_gap_pin_reply(param->pin_req.bda, false, 0, pin);
         break;
     }
     case ESP_BT_GAP_AUTH_CMPL_EVT: {
@@ -315,7 +311,9 @@ static void hid_cb(esp_hidh_cb_event_t event, esp_hidh_cb_param_t *param)
         if (param->close.conn_status == ESP_HIDH_CONN_STATE_DISCONNECTED && s_connected &&
             param->close.handle == s_handle) {
             s_connected = false;
-            s_on_lost();
+            // The keyboard can no longer say that its keys were released.
+            const a1644_report_t released = {.id = A1644_KEY_REPORT_ID};
+            s_on_report((const uint8_t *)&released, sizeof(released));
             ESP_LOGI(TAG, "keyboard disconnected (reason %d)", param->close.reason);
             post(&(ev_t){.type = EV_CLOSE});
         }
@@ -340,20 +338,11 @@ static void hid_cb(esp_hidh_cb_event_t event, esp_hidh_cb_param_t *param)
 
 /* ---------- Control task ---------- */
 
-// Waits for an event of one type, dropping others. False on timeout.
-static bool wait_for(ev_type_t type, ev_t *ev, uint32_t timeout_ms)
+// Waits for the next event, until total ticks after start. False on timeout.
+static bool next_event(ev_t *ev, TickType_t start, TickType_t total)
 {
-    TickType_t start = xTaskGetTickCount();
-    TickType_t total = pdMS_TO_TICKS(timeout_ms);
-    for (;;) {
-        TickType_t used = xTaskGetTickCount() - start;
-        if (used >= total || xQueueReceive(s_events, ev, total - used) != pdTRUE) {
-            return false;
-        }
-        if (ev->type == type) {
-            return true;
-        }
-    }
+    TickType_t used = xTaskGetTickCount() - start;
+    return used < total && xQueueReceive(s_events, ev, total - used) == pdTRUE;
 }
 
 static void remember_target(void)
@@ -368,73 +357,121 @@ static void remember_target(void)
 static bool wait_connected(uint32_t timeout_ms)
 {
     TickType_t start = xTaskGetTickCount();
-    TickType_t total = pdMS_TO_TICKS(timeout_ms);
     ev_t ev;
-    for (;;) {
-        TickType_t used = xTaskGetTickCount() - start;
-        if (used >= total || xQueueReceive(s_events, &ev, total - used) != pdTRUE) {
-            return s_connected;
-        }
+    while (next_event(&ev, start, pdMS_TO_TICKS(timeout_ms))) {
         if ((ev.type == EV_AUTH || ev.type == EV_OPEN) && ev.ok && !s_paired) {
             remember_target();
         }
         if (ev.type == EV_AUTH && !ev.ok && s_paired) {
-            return s_connected; // the caller checks whether the key still exists
+            break; // the caller checks whether the key still exists
         }
         if (ev.type == EV_OPEN) {
             return ev.ok;
         }
     }
+    return s_connected;
 }
 
+// Keyboards that turned out not to be the A1644. The oldest is overwritten.
+static esp_bd_addr_t s_rejected[MAX_REJECTED];
+static unsigned s_rejected_count;
+
+static void reject(const uint8_t *bda)
+{
+    memcpy(s_rejected[s_rejected_count++ % MAX_REJECTED], bda, ESP_BD_ADDR_LEN);
+}
+
+static bool is_rejected(const uint8_t *bda)
+{
+    for (unsigned i = 0; i < s_rejected_count && i < MAX_REJECTED; i++) {
+        if (memcmp(s_rejected[i], bda, ESP_BD_ADDR_LEN) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Searches for any keyboard that was not rejected before.
 static bool find_keyboard(esp_bd_addr_t out)
 {
-    static esp_bd_addr_t rejected[MAX_REJECTED];
-    static unsigned rejected_count;
-    ev_t ev;
-
-    status_led_keyboard(LINK_MISSING);
     ESP_LOGI(TAG, "searching: turn the A1644 on now (if it is already on, off and on again)");
     xQueueReset(s_events);
     if (esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, INQUIRY_LEN, 0) != ESP_OK) {
         vTaskDelay(pdMS_TO_TICKS(2000));
         return false;
     }
-
     bool found = false;
+    ev_t ev;
     while (xQueueReceive(s_events, &ev, pdMS_TO_TICKS(20000)) == pdTRUE &&
            ev.type != EV_SCAN_DONE) {
-        if (ev.type != EV_FOUND || found) {
-            continue;
-        }
-        bool skip = false;
-        for (unsigned i = 0; i < rejected_count && i < MAX_REJECTED; i++) {
-            skip |= memcmp(rejected[i], ev.bda, ESP_BD_ADDR_LEN) == 0;
-        }
-        if (!skip) {
+        if (ev.type == EV_FOUND && !found && !is_rejected(ev.bda)) {
             found = true;
             memcpy(out, ev.bda, ESP_BD_ADDR_LEN);
             esp_bt_gap_cancel_discovery();
         }
     }
-    if (!found) {
-        return false;
-    }
+    return found;
+}
 
-    // Read the device ID. This does not pair.
-    ESP_LOGI(TAG, "found a keyboard at " ESP_BD_ADDR_STR ", checking its ID", ESP_BD_ADDR_HEX(out));
-    if (esp_sdp_search_record(out, ESP_SDP_BUILD_BT_UUID16(ESP_SDP_UUID_DIP)) != ESP_OK ||
-        !wait_for(EV_DEVICE_ID, &ev, 20000) || !ev.ok ||
-        memcmp(ev.bda, out, ESP_BD_ADDR_LEN) != 0) {
+// Reads the device ID. This does not pair.
+static bool is_a1644(esp_bd_addr_t bda)
+{
+    ESP_LOGI(TAG, "found a keyboard at " ESP_BD_ADDR_STR ", checking its ID", ESP_BD_ADDR_HEX(bda));
+    ev_t ev = {0};
+    if (esp_sdp_search_record(bda, ESP_SDP_BUILD_BT_UUID16(ESP_SDP_UUID_DIP)) == ESP_OK) {
+        TickType_t start = xTaskGetTickCount();
+        while (next_event(&ev, start, pdMS_TO_TICKS(20000)) && ev.type != EV_DEVICE_ID) {
+        }
+    }
+    if (ev.type != EV_DEVICE_ID || !ev.ok || memcmp(ev.bda, bda, ESP_BD_ADDR_LEN) != 0) {
         ESP_LOGW(TAG, "could not read its ID, not pairing");
         return false;
     }
     if (ev.vendor != ALLOWED_VENDOR || ev.product != ALLOWED_PRODUCT) {
         ESP_LOGW(TAG, "refused %04x:%04x, not the A1644", ev.vendor, ev.product);
-        memcpy(rejected[rejected_count++ % MAX_REJECTED], out, ESP_BD_ADDR_LEN);
+        reject(bda);
         return false;
     }
     ESP_LOGI(TAG, "it is the A1644 (%04x:%04x)", ev.vendor, ev.product);
+    return true;
+}
+
+// Searches until the A1644 is paired. It is then usually connected too.
+static void pair_keyboard(void)
+{
+    esp_bd_addr_t bda;
+    while (!s_paired) {
+        s_has_target = false;
+        status_led_keyboard(LINK_MISSING);
+        if (!find_keyboard(bda) || !is_a1644(bda)) {
+            continue;
+        }
+        set_target(bda);
+        status_led_keyboard(LINK_PAIRING);
+        xQueueReset(s_events);
+        esp_bt_hid_host_connect(s_target);
+        if (!wait_connected(90000) && !s_paired) {
+            ESP_LOGE(TAG, "pairing failed, trying again in 5 seconds");
+            status_led_keyboard(LINK_ERROR);
+            vTaskDelay(pdMS_TO_TICKS(5000));
+        }
+    }
+}
+
+// Waits until the saved keyboard calls, which it does when switched on or when a
+// key is pressed. Never call it: the A1644 then rejects the saved key, and
+// ESP-IDF deletes the pairing. False if the key is gone.
+static bool wait_for_call(void)
+{
+    if (!s_connected) {
+        ESP_LOGI(TAG, "waiting for the A1644: press a key on it");
+    }
+    while (!s_connected) {
+        if (!is_bonded(s_target)) {
+            return false;
+        }
+        wait_connected(60000);
+    }
     return true;
 }
 
@@ -452,7 +489,7 @@ static void stay_connected(void)
 // A keyboard is saved but its key is gone: ESP-IDF deletes the key when an
 // authentication fails, which any device using the keyboard's address can cause.
 // Pairing again by itself would let that device in, so only kb_host_forget, which
-// needs the BOOT button, opens pairing again. Ends the control task.
+// needs the BOOT button, opens pairing again.
 static void lock_out(void)
 {
     s_has_target = false;
@@ -460,67 +497,46 @@ static void lock_out(void)
     status_led_keyboard(LINK_ERROR);
     ESP_LOGE(TAG, "the key of the saved keyboard is missing. Not pairing again until "
                   "the keyboard is forgotten with the BOOT button.");
-    vTaskDelete(NULL);
+}
+
+// Gets the keyboard ready to call. False if it is saved but cannot be used.
+static bool load_or_pair(void)
+{
+    esp_bd_addr_t bda;
+    esp_err_t err = load_saved(bda);
+    prune_bonds(err == ESP_OK ? bda : NULL);
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        pair_keyboard();
+        return true;
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "could not read the saved keyboard: %s", esp_err_to_name(err));
+        return false;
+    }
+    if (!is_bonded(bda)) {
+        return false;
+    }
+    set_target(bda);
+    s_paired = true;
+    set_connectable(true);
+    ESP_LOGI(TAG, "saved keyboard: " ESP_BD_ADDR_STR, ESP_BD_ADDR_HEX(bda));
+    return true;
 }
 
 static void control_task(void *arg)
 {
-    esp_bd_addr_t bda;
-    esp_err_t err = load_saved(bda);
-    bool bonded = prune_bonds(err == ESP_OK ? bda : NULL);
-    if (err != ESP_ERR_NVS_NOT_FOUND) {
-        if (!bonded) {
-            if (err != ESP_OK) {
-                ESP_LOGE(TAG, "could not read the saved keyboard: %s", esp_err_to_name(err));
-            }
-            lock_out();
+    if (load_or_pair()) {
+        while (wait_for_call()) {
+            stay_connected();
         }
-        memcpy(s_target, bda, ESP_BD_ADDR_LEN);
-        s_has_target = true;
-        s_paired = true;
-        set_connectable(true);
-        ESP_LOGI(TAG, "saved keyboard: " ESP_BD_ADDR_STR, ESP_BD_ADDR_HEX(bda));
     }
-
-    for (;;) {
-        if (!s_paired) {
-            s_has_target = false;
-            if (!find_keyboard(bda)) {
-                continue;
-            }
-            memcpy(s_target, bda, ESP_BD_ADDR_LEN);
-            s_has_target = true;
-            status_led_keyboard(LINK_PAIRING);
-            xQueueReset(s_events);
-            esp_bt_hid_host_connect(s_target);
-            if (wait_connected(90000)) {
-                stay_connected();
-            } else if (!s_paired) {
-                ESP_LOGE(TAG, "pairing failed, trying again in 5 seconds");
-                status_led_keyboard(LINK_ERROR);
-                vTaskDelay(pdMS_TO_TICKS(5000));
-            }
-            continue;
-        }
-
-        // Known keyboard: wait until it calls, which it does when switched on or
-        // when a key is pressed. Never call it: the A1644 then rejects the saved
-        // key, and ESP-IDF deletes the pairing.
-        ESP_LOGI(TAG, "waiting for the A1644: press a key on it");
-        while (!s_connected) {
-            if (!is_bonded(s_target)) {
-                lock_out();
-            }
-            wait_connected(60000);
-        }
-        stay_connected();
-    }
+    lock_out();
+    vTaskDelete(NULL);
 }
 
-void kb_host_start(kb_report_cb_t on_report, kb_lost_cb_t on_lost)
+void kb_host_start(kb_report_cb_t on_report)
 {
     s_on_report = on_report;
-    s_on_lost = on_lost;
     status_led_keyboard(LINK_MISSING);
     s_events = xQueueCreate(32, sizeof(ev_t));
     assert(s_events);

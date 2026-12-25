@@ -5,7 +5,7 @@
 
 #include "a1644_report.h"
 #include "bluetooth.h"
-#include "driver/gpio.h"
+#include "boot_button.h"
 #include "esp_gap_bt_api.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -15,7 +15,6 @@
 #include "keymap.h"
 #include "status_led.h"
 
-#define BOOT_BUTTON GPIO_NUM_0
 #define FORGET_HOLD_MS 3000
 
 typedef struct {
@@ -30,11 +29,6 @@ static void on_report(const uint8_t *data, size_t len)
     report_t report = {.len = len > sizeof(report.data) ? sizeof(report.data) : len};
     memcpy(report.data, data, report.len);
     xQueueSend(s_reports, &report, 0);
-}
-
-// Nothing to do: this firmware only prints what the keyboard sends.
-static void on_lost(void)
-{
 }
 
 static void print_key(uint8_t usage, bool down)
@@ -83,13 +77,8 @@ static void print_changes(const a1644_report_t *report)
 
 static void button_task(void *arg)
 {
-    int held_ms = 0;
-    gpio_reset_pin(BOOT_BUTTON); // input with pull-up
-    gpio_set_direction(BOOT_BUTTON, GPIO_MODE_INPUT);
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(50));
-        held_ms = gpio_get_level(BOOT_BUTTON) == 0 ? held_ms + 50 : 0;
-        if (held_ms >= FORGET_HOLD_MS) {
+        if (boot_button_poll().held_ms >= FORGET_HOLD_MS) {
             kb_host_forget();
         }
     }
@@ -99,10 +88,11 @@ void app_main(void)
 {
     s_reports = xQueueCreate(32, sizeof(report_t));
     assert(s_reports);
+    boot_button_start();
     status_led_start();
     bluetooth_start(ESP_BT_MODE_CLASSIC_BT);
     ESP_ERROR_CHECK(esp_bt_gap_set_device_name("ESP32 Keyboard Host"));
-    kb_host_start(on_report, on_lost);
+    kb_host_start(on_report);
     xTaskCreate(button_task, "button", 3072, NULL, 3, NULL);
 
     report_t report;

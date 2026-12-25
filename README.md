@@ -33,11 +33,11 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 - [x] Pair with the keyboard and reconnect after a power cycle
 - [x] Decode key reports and print them over USB serial
 - [x] Bluetooth link to a laptop or phone
-- [ ] Both links at once (in testing)
+- [x] Both links at once, including Fn, Eject and the media keys
 - [ ] Next-key prediction on the ESP32
 - [ ] Power from the keyboard
 
-The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved.
+The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved. If the saved pairing key is ever lost, it locks instead of pairing again, until you forget the keyboard with the BOOT button.
 
 ## Latency
 
@@ -51,21 +51,37 @@ You need a Magic Keyboard A1644 (2015, Lightning), an ESP32 board with Bluetooth
 
 ```bash
 git clone https://github.com/dpan00r/smart-magic-keyboard.git
-cd smart-magic-keyboard/keyboard-host
+cd smart-magic-keyboard/keyboard-bridge
 pio run -t upload
 pio device monitor
 ```
 
-Turn the keyboard off and on to pair. The LED blinks slowly while searching and stays on once connected. Hold BOOT for 3 seconds to forget the keyboard.
+1. **Keyboard:** turn it off and on to pair.
+2. **Computer:** connect to "Smart Magic Keyboard" in the Bluetooth settings. If the code there matches the one in the serial monitor, accept it and press BOOT.
 
-Each key press then shows up as a raw report and a decoded key:
+After a restart, press a key to reconnect the keyboard. The LED stays on once both links are up.
+
+| BOOT button | Effect |
+|---|---|
+| Short press | Accept the pairing code |
+| Hold 3 seconds, let go | Forget the computer |
+| Hold 8 seconds, let go | Forget the keyboard |
+
+After forgetting the computer, also remove the keyboard in its Bluetooth settings.
+
+### Other firmwares
+
+Each link also has a firmware of its own, for testing. Flashing one replaces the other.
+
+- `keyboard-device`: a Bluetooth keyboard without the A1644. A short press on BOOT types "hello".
+- `keyboard-host`: prints each key press as a raw report and a decoded key:
 
 ```text
 report: 01 00 00 0b 00 00 00 00 00 00
   down h (0x0b)
 ```
 
-> **The serial output contains everything you type, including passwords.** Don't share logs.
+> **The serial output of `keyboard-host` contains everything you type, including passwords.** Don't share logs.
 
 Written in C with ESP-IDF 6. Code layout and hardware details are in the [developer notes](CLAUDE.md).
 
