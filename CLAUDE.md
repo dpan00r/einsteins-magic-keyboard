@@ -6,8 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
 - `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
+- `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. It boots and advertises; pairing with the Mac is not tested yet.
 
-Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Printing keypresses over USB serial works. The laptop link is next, then the prediction; both have open design questions, so ask the user.
+Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: get `keyboard-device` working alone (Mac first, then phone), then run both links in one firmware, then the prediction. The prediction has open design questions, so ask the user.
 
 ## Firmware (`keyboard-host/src`)
 
@@ -18,6 +19,15 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 - Pairing is refused once a keyboard is saved, so a device copying its address cannot replace it. To pair again, hold BOOT.
 - The A1644 pairs without a code. Key reports are 10 bytes with ID `0x01` (layout in `main.c`); report `0x90` appears to carry the battery level.
 - The serial output contains everything typed on the A1644. Do not commit or share logs.
+
+## Firmware (`keyboard-device/src`)
+
+- The laptop link uses Bluetooth Low Energy, not Classic: in ESP-IDF the Classic HID host and HID device register the same L2CAP channels, so they cannot run together. BLE also works with phones.
+- `kb_device.c`: advertising, pairing and sending reports. `main.c`: BOOT button and test word. The LED code is compiled from `keyboard-host/src`.
+- Pairing shows a code on the computer and on serial; a short press on BOOT accepts it. Pairing without a code is refused, and so is any new pairing once a computer is saved.
+- Once connected, a short press on BOOT types "hello". Holding it for 3 seconds forgets the computer; remove the keyboard on the computer too.
+- Reports are only sent after encryption is confirmed (`s_ready`). `esp_hid` alone does not check this.
+- Computers may cache the report descriptor: after changing it, forget and pair again.
 
 ## Hardware
 
@@ -45,7 +55,7 @@ Use the ESP-IDF framework for the keyboard host, not Arduino: the installed preb
 uvx esptool --port /dev/cu.usbserial-0001 flash-id
 ```
 
-Run from `keyboard-host/`:
+Run from `keyboard-host/` or `keyboard-device/` (flashing one replaces the other):
 
 ```bash
 ~/.platformio/penv/bin/pio run                      # build
@@ -56,5 +66,7 @@ Run from `keyboard-host/`:
 The platform is pinned to `espressif32@7.0.1` (ESP-IDF 6.0.1). After changing `sdkconfig.defaults`, delete the generated `sdkconfig.esp32dev`, or the change is ignored.
 
 ## Git
+
+Commit finished changes without asking; the user wants this.
 
 This folder is its own repository. The parent folder, `~/Desktop/Coding`, is a separate repository with unrelated staged files; do not commit there.
