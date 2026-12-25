@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Placeholder for the demo video">
+  <rect x="2" y="2" width="1276" height="716" rx="16" fill="#e6e6e6" stroke="#8a8a8a" stroke-width="4" stroke-dasharray="16 12"/>
+  <g font-family="-apple-system, Helvetica, Arial, sans-serif" text-anchor="middle" fill="#333333">
+    <text x="640" y="350" font-size="56" font-weight="600">Demo video goes here</text>
+    <text x="640" y="415" font-size="32">Typing on the keyboard, with the next key predicted</text>
+  </g>
+</svg>
