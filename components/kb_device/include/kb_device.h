@@ -29,5 +29,8 @@ bool kb_device_confirm_pairing(void);
 // Call from one task only.
 esp_err_t kb_device_send(const kb_report_t *report);
 
+// Whether Caps Lock is on, as the computer last said.
+bool kb_device_caps_lock(void);
+
 // Erases the pairing and restarts the board.
 void kb_device_forget(void);

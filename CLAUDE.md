@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac and with an Android phone, one at a time (only one device is remembered).
 - `keyboard-bridge/`: ESP-IDF firmware that runs both links and passes keys through. On 2026-12-25 it was flashed and reconnected to the saved A1644 with both radios on. The user confirmed on 2026-12-25 that typing through to the Mac works. An earlier long delay is fixed; see "Typing delay" below.
 
-Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, done), then the prediction. The prediction has open design questions, so ask the user.
+Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: `keyboard-device` alone (done), then both links in one firmware (`keyboard-bridge`, done), then the prediction. The user decided that the prediction does the same as https://github.com/narasim-teja/makes-sense, with its published model and no training for now.
 
 ## Shared code (`components/`)
 
@@ -53,7 +53,18 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
   - Some failed authentications (reasons 5 and 6) still make ESP-IDF delete the saved key (`btc_dm_auth_cmpl_evt`), and a device copying the A1644's address may be able to cause one. `kb_host.c` then locks (`lock_out`): LED error pattern, no connections, no search, also after a restart, until BOOT forgets the keyboard. The saved address in NVS (`kb_host`/`bda`) without a key is what marks this state; do not erase it anywhere but in `kb_host_forget`. Checked on 2026-12-25 with `keyboard-host` and a saved address without a key: it locks at start. Locking while running, after a real failed authentication, was not tested.
 - PlatformIO does not notice changes to `components/*/CMakeLists.txt`: `touch` the `CMakeLists.txt` of the firmware, or the change is ignored.
 - The A1644 chooses a 15 ms sniff interval itself, so Bluedroid's sniff settings have no effect.
-- The 36 KB model from https://github.com/narasim-teja/makes-sense, timed on this board with both links up: 3.2 ms a step from flash, 2.3 ms with the weights in RAM (9.9 and 7.3 ms before the speed settings in `sdkconfig.defaults`). Running it on core 1 did not slow the reports. It is not part of the bridge yet.
+- The 36 KB model from https://github.com/narasim-teja/makes-sense, timed on this board with both links up: 3.2 ms a step from flash, 2.3 ms with the weights in RAM (9.9 and 7.3 ms before the speed settings in `sdkconfig.defaults`). Running it on core 1 did not slow the reports. It now runs in the bridge, from flash; see "The model" below.
+
+## The model (`components/makes_sense`, `keyboard-bridge/src/assistant.c`)
+
+- `components/makes_sense/engine` and `keyboard` are unchanged copies; do not edit them. Sources and versions are in the README there.
+- `assistant.c` replaces the original's QMK glue (`qmk/ms_qmk.c`). It has no ESP-IDF calls. Test it on the Mac with `keyboard-bridge/test/run.sh`. On 2026-12-25 it gave the same text as the original's own simulator on 1,500 lines (typed with `run.sh --lines`).
+- Tab accepts a suggestion. Fn + Space cycles ghost text (the default), Tab-only and off. Fn + Y types the time of 64 model steps, followed by Enter, as in the original. The original's key lights are not possible: the A1644 has no backlight. US layout and English only.
+- `forward_task` on core 1 runs the model and is the only task that sends keys. Bluetooth runs on core 0. The model works in pieces of one layer, so a key waits for one piece at most.
+- Text that the model types costs one Bluetooth report per letter, and selecting it two per letter: 15 reports for 4 letters. Keys pressed meanwhile wait in the queue.
+- The Globe key is only sent once another key is pressed or Fn is released, so that Fn + Space does not look like Globe pressed alone, which macOS acts on.
+- Never define `KB_TRACE`: it reports typed words.
+- Started on the board on 2026-12-25 with the Mac connected: 110 KB of RAM free. Typing with it was not tested yet.
 
 ## Hardware
 

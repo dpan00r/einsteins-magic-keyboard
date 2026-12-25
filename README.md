@@ -34,7 +34,7 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 - [x] Decode key reports and print them over USB serial
 - [x] Bluetooth link to a laptop or phone
 - [x] Both links at once, including Fn, Eject and the media keys
-- [ ] Next-key prediction on the ESP32
+- [ ] Word completion, typo fixes and a guard on Enter, with the model from [makes-sense](https://github.com/narasim-teja/makes-sense) (in testing)
 - [ ] Power from the keyboard
 
 The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved. If the saved pairing key is ever lost, it locks instead of pairing again, until you forget the keyboard with the BOOT button.
@@ -87,4 +87,4 @@ Written in C with ESP-IDF 6. Code layout and hardware details are in the [develo
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Apple.
+[MIT](LICENSE), except `components/makes_sense`, which is from [makes-sense](https://github.com/narasim-teja/makes-sense) under [Apache-2.0](components/makes_sense/LICENSE). Not affiliated with Apple.

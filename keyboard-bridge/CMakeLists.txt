@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-list(APPEND EXTRA_COMPONENT_DIRS ../components/board ../components/kb_device ../components/kb_host)
+list(APPEND EXTRA_COMPONENT_DIRS ../components/board ../components/kb_device ../components/kb_host
+     ../components/makes_sense)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 set(PROJECT_VER "0.1.0")
 project(keyboard_bridge)

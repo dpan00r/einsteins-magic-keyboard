@@ -20,6 +20,7 @@ static const char *TAG = "kb_device";
 #define KEY_REPORT_ID 1
 #define MEDIA_REPORT_ID 2
 #define MAX_BONDS 15
+#define CAPS_LOCK_LIGHT 0x02
 
 // A report waits for the next moment the computer listens, so the interval
 // between those moments sets the delay. 15 ms is the fastest a Mac accepted
@@ -102,6 +103,7 @@ static esp_hidd_dev_t *s_dev;
 static volatile bool s_paired; // a host is saved, so new pairings are refused
 static volatile bool s_ready;  // that host is connected and the link is encrypted
 static volatile unsigned s_connections; // counts them, so that a new one is noticed
+static volatile bool s_caps_lock;
 static volatile bool s_sending;
 static volatile bool s_confirm_pending;
 static esp_bd_addr_t s_confirm_bda;
@@ -237,6 +239,7 @@ static void hid_cb(void *arg, esp_event_base_t base, int32_t id, void *data)
         break;
     case ESP_HIDD_OUTPUT_EVENT:
         if (param->output.length > 0) {
+            s_caps_lock = param->output.data[0] & CAPS_LOCK_LIGHT;
             ESP_LOGI(TAG, "keyboard lights: 0x%02x", param->output.data[0]);
         }
         break;
@@ -303,6 +306,11 @@ esp_err_t kb_device_send(const kb_report_t *report)
         }
     }
     return err;
+}
+
+bool kb_device_caps_lock(void)
+{
+    return s_caps_lock;
 }
 
 void kb_device_forget(void)
