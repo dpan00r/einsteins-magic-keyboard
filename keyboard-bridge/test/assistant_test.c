@@ -306,7 +306,11 @@ int main(int argc, char **argv)
 
     fresh();
     fn_tap(0x1C);
-    check(strstr(s_text, "makes-sense: 64 model steps in ") != NULL, "Fn + Y");
+    fn_tap(SPACE);
+    fn_tap(0x1C);
+    fn_tap(SPACE);
+    fn_tap(0x1C);
+    check(text_is("ghost text, 0.0 ms\ntab-only, 0.0 ms\noff, 0.0 ms\n", 0), "Fn + Y");
 
     fresh();
     type("see you tomo");

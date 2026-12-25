@@ -209,7 +209,7 @@ static void next_mode(void)
     kb_set_mode(mode == KB_GHOST_TEXT ? KB_TAB_ONLY : mode == KB_TAB_ONLY ? KB_OFF : KB_GHOST_TEXT);
 }
 
-static void type_timing(void)
+static void type_status(void)
 {
     kb_key_other(s_clock()); // the text on screen is about to change
     drain();
@@ -222,9 +222,12 @@ static void type_timing(void)
     }
     uint32_t took = s_clock() - start;
     ms_truncate(0);
-    char text[64];
-    snprintf(text, sizeof(text), "makes-sense: %d model steps in %u ms\n", TIMED_STEPS,
-             (unsigned)took);
+    kb_mode_t mode = kb_mode();
+    unsigned tenths = (took * 10 + TIMED_STEPS / 2) / TIMED_STEPS;
+    char text[32];
+    snprintf(text, sizeof(text), "%s, %u.%u ms\n",
+             mode == KB_GHOST_TEXT ? "ghost text" : mode == KB_TAB_ONLY ? "tab-only" : "off",
+             tenths / 10, tenths % 10);
     type(text);
     kb_new_line();
 }
@@ -251,7 +254,7 @@ static bool take_key(uint8_t key, uint32_t now, bool caps_lock)
             next_mode();
             drain(); // removes a suggestion shown in the mode before
         } else {
-            type_timing();
+            type_status();
         }
         return true;
     }
