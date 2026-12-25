@@ -34,9 +34,6 @@ static const char *TAG = "kb_host";
 #define MAX_REJECTED 8
 #define MAX_BONDS 15
 
-#define BDA_FMT "%02x:%02x:%02x:%02x:%02x:%02x"
-#define BDA_ARG(a) (a)[0], (a)[1], (a)[2], (a)[3], (a)[4], (a)[5]
-
 typedef enum { EV_FOUND, EV_SCAN_DONE, EV_DEVICE_ID, EV_AUTH, EV_OPEN, EV_CLOSE } ev_type_t;
 
 typedef struct {
@@ -53,12 +50,20 @@ static kb_report_cb_t s_on_report;
 // The approved keyboard. Written by the control task before it connects.
 static esp_bd_addr_t s_target;
 static volatile bool s_has_target;
+static volatile bool s_paired;
 static volatile uint8_t s_handle;
 static volatile bool s_connected;
 
 static bool is_target(const uint8_t *bda)
 {
     return s_has_target && memcmp(bda, s_target, ESP_BD_ADDR_LEN) == 0;
+}
+
+// Pairing is only open until it first succeeds. Otherwise a device that copies
+// the keyboard's address could replace the pairing.
+static bool may_pair(const uint8_t *bda)
+{
+    return is_target(bda) && !s_paired;
 }
 
 static void post(const ev_t *ev)
@@ -178,14 +183,14 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         }
         break;
     case ESP_BT_GAP_KEY_NOTIF_EVT:
-        if (is_target(param->key_notif.bda)) {
+        if (may_pair(param->key_notif.bda)) {
             char code[8];
             snprintf(code, sizeof(code), "%06" PRIu32, param->key_notif.passkey);
             show_code(code);
         }
         break;
     case ESP_BT_GAP_CFM_REQ_EVT: {
-        bool allow = is_target(param->cfm_req.bda);
+        bool allow = may_pair(param->cfm_req.bda);
         ESP_LOGI(TAG, "pairing without a typed code: %s", allow ? "accepted" : "refused");
         esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, allow);
         break;
@@ -196,7 +201,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         break;
     case ESP_BT_GAP_PIN_REQ_EVT: {
         esp_bt_pin_code_t pin = {0};
-        if (!is_target(param->pin_req.bda)) {
+        if (!may_pair(param->pin_req.bda)) {
             esp_bt_gap_pin_reply(param->pin_req.bda, false, 0, pin);
             break;
         }
@@ -261,7 +266,7 @@ static void on_open(esp_hidh_cb_param_t *param)
     if (!is_target(ev.bda)) {
         // The stack accepts incoming connections from any HID device.
         if (ev.ok) {
-            ESP_LOGW(TAG, "refused connection from " BDA_FMT, BDA_ARG(ev.bda));
+            ESP_LOGW(TAG, "refused connection from " ESP_BD_ADDR_STR, ESP_BD_ADDR_HEX(ev.bda));
             esp_bt_hid_host_disconnect(ev.bda);
         }
         return;
@@ -325,9 +330,16 @@ static bool wait_for(ev_type_t type, ev_t *ev, uint32_t timeout_ms)
     }
 }
 
+static void remember_target(void)
+{
+    s_paired = true;
+    save(s_target);
+    set_connectable(true); // the keyboard may now call back by itself
+}
+
 // Waits until the keyboard is connected or the attempt fails.
-// Saves the keyboard as soon as pairing succeeds.
-static bool wait_connected(uint32_t timeout_ms, bool *paired)
+// Remembers the keyboard as soon as pairing succeeds.
+static bool wait_connected(uint32_t timeout_ms)
 {
     TickType_t start = xTaskGetTickCount();
     TickType_t total = pdMS_TO_TICKS(timeout_ms);
@@ -337,15 +349,15 @@ static bool wait_connected(uint32_t timeout_ms, bool *paired)
         if (used >= total || xQueueReceive(s_events, &ev, total - used) != pdTRUE) {
             return s_connected;
         }
-        if (ev.type == EV_AUTH && ev.ok && !*paired) {
-            *paired = true;
-            save(s_target);
-            set_connectable(true); // the keyboard may now call back by itself
-        } else if (ev.type == EV_AUTH && !ev.ok && *paired) {
+        if ((ev.type == EV_AUTH || ev.type == EV_OPEN) && ev.ok && !s_paired) {
+            remember_target();
+        }
+        if (ev.type == EV_AUTH && !ev.ok && s_paired) {
             ESP_LOGW(TAG, "the keyboard no longer accepts this pairing. Hold BOOT for "
                           "3 seconds to forget it and pair again.");
             status_led_set(LED_ERROR);
-        } else if (ev.type == EV_OPEN) {
+        }
+        if (ev.type == EV_OPEN) {
             return ev.ok;
         }
     }
@@ -386,7 +398,7 @@ static bool find_keyboard(esp_bd_addr_t out)
     }
 
     // Read the device ID. This does not pair.
-    ESP_LOGI(TAG, "found a keyboard at " BDA_FMT ", checking its ID", BDA_ARG(out));
+    ESP_LOGI(TAG, "found a keyboard at " ESP_BD_ADDR_STR ", checking its ID", ESP_BD_ADDR_HEX(out));
     if (esp_sdp_search_record(out, ESP_SDP_BUILD_BT_UUID16(ESP_SDP_UUID_DIP)) != ESP_OK ||
         !wait_for(EV_DEVICE_ID, &ev, 20000) || !ev.ok ||
         memcmp(ev.bda, out, ESP_BD_ADDR_LEN) != 0) {
@@ -416,18 +428,16 @@ static void stay_connected(void)
 static void control_task(void *arg)
 {
     esp_bd_addr_t bda;
-    bool paired = load_saved(bda);
-    if (prune_bonds(paired ? bda : NULL)) {
+    if (prune_bonds(load_saved(bda) ? bda : NULL)) {
         memcpy(s_target, bda, ESP_BD_ADDR_LEN);
         s_has_target = true;
+        s_paired = true;
         set_connectable(true);
-        ESP_LOGI(TAG, "saved keyboard: " BDA_FMT, BDA_ARG(bda));
-    } else {
-        paired = false;
+        ESP_LOGI(TAG, "saved keyboard: " ESP_BD_ADDR_STR, ESP_BD_ADDR_HEX(bda));
     }
 
     for (;;) {
-        if (!paired) {
+        if (!s_paired) {
             s_has_target = false;
             if (!find_keyboard(bda)) {
                 continue;
@@ -437,14 +447,9 @@ static void control_task(void *arg)
             status_led_set(LED_PAIRING);
             xQueueReset(s_events);
             esp_bt_hid_host_connect(s_target);
-            if (wait_connected(90000, &paired)) {
-                if (!paired) {
-                    paired = true;
-                    save(s_target);
-                    set_connectable(true);
-                }
+            if (wait_connected(90000)) {
                 stay_connected();
-            } else if (!paired) {
+            } else if (!s_paired) {
                 ESP_LOGE(TAG, "pairing failed, trying again in 5 seconds");
                 status_led_set(LED_ERROR);
                 vTaskDelay(pdMS_TO_TICKS(5000));
@@ -456,7 +461,7 @@ static void control_task(void *arg)
         if (!s_connected) {
             esp_bt_hid_host_connect(s_target);
         }
-        if (wait_connected(20000, &paired) || wait_connected(10000, &paired)) {
+        if (wait_connected(20000) || wait_connected(10000)) {
             stay_connected();
         }
     }
