@@ -310,7 +310,11 @@ int main(int argc, char **argv)
     fn_tap(0x1C);
     fn_tap(SPACE);
     fn_tap(0x1C);
-    check(text_is("ghost text, 0.0 ms\ntab-only, 0.0 ms\noff, 0.0 ms\n", 0), "Fn + Y");
+    check(text_is("ghost text, 0.0 mstab-only, 0.0 msoff, 0.0 ms", 0), "Fn + Y");
+    fn_tap(SPACE);
+    type(" see you tomo");
+    settle(1000);
+    check(s_selected >= 4, "ghost text after Fn + Y");
 
     fresh();
     type("see you tomo");

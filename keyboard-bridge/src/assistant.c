@@ -225,11 +225,10 @@ static void type_status(void)
     kb_mode_t mode = kb_mode();
     unsigned tenths = (took * 10 + TIMED_STEPS / 2) / TIMED_STEPS;
     char text[32];
-    snprintf(text, sizeof(text), "%s, %u.%u ms\n",
+    snprintf(text, sizeof(text), "%s, %u.%u ms",
              mode == KB_GHOST_TEXT ? "ghost text" : mode == KB_TAB_ONLY ? "tab-only" : "off",
              tenths / 10, tenths % 10);
-    type(text);
-    kb_new_line();
+    type(text); // the model reads on after the next space
 }
 
 // Whether the key is kept from the computer.
