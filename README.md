@@ -1,6 +1,6 @@
 <h1 align="center">Einstein's Magic Keyboard</h1>
 
-<p align="center"><strong>An ESP32 between an Apple Magic Keyboard and a computer with a tiny on-device transformer for typo fixes and word completion</strong></p>
+<p align="center"><strong>A Magic Keyboard that fixes your typos, powered by an ESP32</strong></p>
 
 <p align="center">
   <a href="#how-it-works"><strong>How it works</strong></a> ·
