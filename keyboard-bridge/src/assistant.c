@@ -118,16 +118,17 @@ static bool has_media(const kb_report_t *report, uint16_t usage)
 
 // In the order that Fn + Space goes through them. The first is what kb_open sets.
 // Teacher is not in the original: ghost text that never suggests, so only its
-// fixes are left.
+// fixes are left. Tab-only does fix in the original; here nothing changes without Tab.
 static const struct {
     kb_mode_t mode;
     bool suggests;
+    bool fixes;
     const char *name;
 } MODES[] = {
-    {KB_GHOST_TEXT, true, "ghost text"},
-    {KB_GHOST_TEXT, false, "teacher"},
-    {KB_TAB_ONLY, true, "tab-only"},
-    {KB_OFF, false, "off"},
+    {KB_GHOST_TEXT, true, true, "ghost text"},
+    {KB_GHOST_TEXT, false, true, "teacher"},
+    {KB_TAB_ONLY, true, false, "tab-only"},
+    {KB_OFF, false, false, "off"},
 };
 #define MODE_COUNT (sizeof(MODES) / sizeof(MODES[0]))
 
@@ -189,8 +190,8 @@ static bool model_takes(uint8_t key, uint32_t now, bool fn, bool caps_lock)
         verdict = kb_key_tab(now);
     } else {
         verdict = c ? kb_key_char(c, now) : kb_key_other(now);
-        if (kb_mode() == KB_TAB_ONLY) {
-            kb_fix_clear(); // nothing changes without Tab (the original does fix here)
+        if (!MODES[s_mode].fixes) {
+            kb_fix_clear();
         }
     }
     drain(); // before the key itself
