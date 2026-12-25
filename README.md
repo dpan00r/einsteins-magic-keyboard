@@ -9,9 +9,8 @@
   <a href="#license">License</a>
 </p>
 
-<!-- TODO: replace with the real demo GIF: 1280x720, about 10 seconds, under 10 MB -->
 <p align="center">
-  <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the ESP32 predicts the next key" width="800">
+  <img src="docs/images/demo.webp" alt="Typing on a Magic Keyboard through the ESP32: the typos &quot;teh&quot; and &quot;beautifl&quot; are corrected on the laptop right after the space" width="480">
 </p>
 
 **Why is this cool:**
@@ -20,7 +19,7 @@ This setup utilizes the keyboard together with the ESP32 to be standalone, so no
 ## How it works
 
 ```text
-Magic Keyboard ──Bluteooth Classic──> ESP32 + transformer ──BLE──> laptop
+Magic Keyboard ──Bluetooth Classic──> ESP32 + transformer ──BLE──> laptop
 ```
 
 1. **Receive.** The ESP32 acts as a Bluetooth Classic HID host, the role a computer normally plays, and reads the raw key reports.
@@ -78,7 +77,7 @@ After a restart, press a key to reconnect the keyboard. The LED stays on once bo
 | Tab-only | Typed only when you press Tab | None |
 | Off | None | None |
 
-In every mode except off, Enter is held once if the message seems to contain a secret or abuse. Press it again within 3 seconds to send anyway. The model knows English and assumes a US keyboard layout. Teacher mode has only been tested on a computer so far, not on the board.
+In every mode except off, Enter is held once if the message seems to contain a secret or abuse. Press it again within 3 seconds to send anyway. The model knows English and assumes a US keyboard layout.
 
 ### Pairing
 
