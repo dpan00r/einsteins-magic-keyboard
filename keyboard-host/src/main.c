@@ -16,9 +16,8 @@
 #define BOOT_BUTTON GPIO_NUM_0
 #define FORGET_HOLD_MS 3000
 
-// Expected key report: ID 1, modifiers, reserved, six keys, then an optional
-// byte with Eject (bit 0) and Fn (bit 1). Raw bytes are printed too, because
-// this layout has not been confirmed on the A1644 over Bluetooth yet.
+// The A1644's key report: ID 1, modifiers, reserved, six keys, then a byte with
+// Eject (bit 0) and Fn (bit 1). Raw bytes are printed too, for troubleshooting.
 #define KEY_REPORT_ID 0x01
 #define KEY_REPORT_MIN_LEN 9
 #define KEY_COUNT 6

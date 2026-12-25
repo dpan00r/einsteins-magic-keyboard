@@ -5,16 +5,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Status
 
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
-- `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. It builds, but has not been tested on the board (as of 2026-12-25).
+- `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
 
-Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Current step: only print keypresses over USB serial. The laptop link and the prediction are later steps with open design questions; ask the user.
+Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Printing keypresses over USB serial works. The laptop link is next, then the prediction; both have open design questions, so ask the user.
 
 ## Firmware (`keyboard-host/src`)
 
 - `kb_host.c`: finding, pairing and reconnecting. Reports leave through one callback, which is where later features attach.
+- `scan_log.c`: lists every discoverable Bluetooth Classic device during a search, for troubleshooting. It has no effect on pairing.
 - `main.c`: prints raw and decoded reports. Holding BOOT for 3 seconds forgets the keyboard.
 - Only vendor `0x004C`, product `0x0267` (A1644) is allowed. The ID is read over SDP before pairing. Keep this check: the ESP-IDF HID host accepts incoming connections from any device by default.
-- The A1644's Bluetooth report layout (Fn and Eject bits) is assumed, not confirmed.
+- Pairing is refused once a keyboard is saved, so a device copying its address cannot replace it. To pair again, hold BOOT.
+- The A1644 pairs without a code. Key reports are 10 bytes with ID `0x01` (layout in `main.c`); report `0x90` appears to carry the battery level.
+- The serial output contains everything typed on the A1644. Do not commit or share logs.
 
 ## Hardware
 
@@ -49,8 +52,6 @@ Run from `keyboard-host/`:
 ~/.platformio/penv/bin/pio run -t upload            # build and flash
 ~/.platformio/penv/bin/pio device monitor -b 115200 # serial output
 ```
-
-Get the user's approval before uploading `keyboard-host` for the first time.
 
 The platform is pinned to `espressif32@7.0.1` (ESP-IDF 6.0.1). After changing `sdkconfig.defaults`, delete the generated `sdkconfig.esp32dev`, or the change is ignored.
 
