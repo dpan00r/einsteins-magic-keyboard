@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `blink-test/`: Arduino LED test. Flashed and confirmed working.
 - `keyboard-host/`: ESP-IDF firmware that pairs with the A1644 and prints keypresses over USB serial. Tested on the board on 2026-12-25: pairing, forgetting and pairing again, reconnecting after a power cycle, and letter, Shift, Fn, Eject and arrow keys.
-- `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. It boots and advertises; pairing with the Mac is not tested yet.
+- `keyboard-device/`: ESP-IDF firmware that makes the board a Bluetooth keyboard for the laptop, without the A1644. The user confirmed on 2026-12-25 that it works with the Mac. An Android phone was refused because the Mac was already saved (only one device is remembered); pairing the phone on its own is not tested yet.
 
 Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small model on the ESP32 that predicts the next key. Order agreed with the user: get `keyboard-device` working alone (Mac first, then phone), then run both links in one firmware, then the prediction. The prediction has open design questions, so ask the user.
 
