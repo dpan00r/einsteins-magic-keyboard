@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "embedded-systems": {
+      "commit": "2a775921812cc1621a104c29adc2a72d0d243b9d",
+      "computedHash": "0809ea4d16922c3f2db7759316badb0eb659cf587fe21d9ea0e717daaf701fe2",
+      "skillPath": "plugin/skills/embedded-systems/SKILL.md",
+      "source": "Jeffallan/claude-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
