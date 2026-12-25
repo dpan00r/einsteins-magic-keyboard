@@ -65,14 +65,14 @@ After a restart, press a key to reconnect the keyboard. The LED stays on once bo
 
 | Keys | Effect |
 |---|---|
-| Tab | Accept the suggestion |
+| Tab | Accept the suggestion (ghost text and Tab-only) |
 | Fn + Space | Next mode |
 | Fn + Y | Type the current mode and the time of one model step |
 
 | Mode | Suggestions | Typo fixes |
 |---|---|---|
-| Ghost text (at start) | Appear, selected, when you pause | After the space |
-| Teacher | None | After the space |
+| Teacher (at start) | None | After the space |
+| Ghost text | Appear, selected, when you pause | After the space |
 | Tab-only | Typed only when you press Tab | None |
 | Off | None | None |
 

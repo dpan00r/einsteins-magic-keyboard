@@ -155,7 +155,7 @@ static uint8_t *load(const char *name)
 
 static uint8_t *s_model, *s_words, *s_guard;
 
-static void fresh(void)
+static void start(void)
 {
     s_length = s_selected = 0;
     s_text[0] = 0;
@@ -177,6 +177,13 @@ static void fn_tap(uint8_t key)
     settle(30);
     report(0, "", false);
     settle(30);
+}
+
+// Starts again in ghost text, which does the most, so most tests use it.
+static void fresh(void)
+{
+    start();
+    fn_tap(SPACE);
 }
 
 // Types each line of the input and prints the result, to compare with the original.
@@ -202,6 +209,20 @@ int main(int argc, char **argv)
     if (argc > 1) {
         return type_lines();
     }
+
+    start();
+    type("see you tomo");
+    settle(1000);
+    check(text_is("see you tomo", 0), "teacher at start suggests nothing");
+    type("row i think teh ");
+    settle(1000);
+    check(text_is("see you tomorow i think the ", 0), // not sure enough of the first
+          "teacher fixes a typo");
+    type("see you tomo");
+    settle(1000);
+    int length = s_length;
+    tap(0, TAB);
+    check(s_length == length + 1 && s_text[length] == '\t', "teacher passes Tab on");
 
     fresh();
     type("see you tomo");
@@ -268,7 +289,6 @@ int main(int argc, char **argv)
     type("see you tomo");
     s_globe_alone = 0;
     fn_tap(SPACE);
-    fn_tap(SPACE);
     settle(1000);
     check(kb_mode() == KB_TAB_ONLY && text_is("see you tomo", 0) && !s_globe_alone,
           "Fn + Space: Tab-only shows nothing");
@@ -284,17 +304,12 @@ int main(int argc, char **argv)
     settle(1000);
     bool suggested = s_selected > 0;
     fn_tap(SPACE);
+    fn_tap(SPACE);
+    fn_tap(SPACE);
+    type("rrow i think teh ");
     settle(1000);
-    check(suggested && text_is("see you tomo", 0), "teacher removes a suggestion shown before");
-    type("row i think teh ");
-    settle(1000);
-    check(text_is("see you tomorow i think the ", 0), // not sure enough of the first
-          "teacher fixes a typo and suggests nothing");
-    type("see you tomo");
-    settle(1000);
-    int length = s_length;
-    tap(0, TAB);
-    check(s_length == length + 1 && s_text[length] == '\t', "teacher passes Tab on");
+    check(suggested && text_is("see you tomorrow i think the ", 0),
+          "back to teacher from a suggestion shown");
 
     // Switched at every moment while a suggestion is worked out.
     bool silent = true;
@@ -307,6 +322,8 @@ int main(int argc, char **argv)
             assistant_work();
         }
         fn_tap(SPACE);
+        fn_tap(SPACE);
+        fn_tap(SPACE);
         settle(1000);
         silent &= text_is("see you tomo", 0);
     }
@@ -314,10 +331,10 @@ int main(int argc, char **argv)
 
     fresh();
     fn_tap(SPACE);
-    fn_tap(SPACE);
     type("i think teh ");
     settle(1000);
     check(text_is("i think teh ", 0), "Tab-only leaves a typo");
+    fn_tap(SPACE);
     fn_tap(SPACE);
     fn_tap(SPACE);
     type("i think teh ");
@@ -339,7 +356,7 @@ int main(int argc, char **argv)
     report(0, "", false);
     check(s_shortcuts == 1 && text_is("", 0), "Cmd + C");
 
-    fresh();
+    start();
     fn_tap(0x1C);
     fn_tap(SPACE);
     fn_tap(0x1C);
@@ -347,7 +364,8 @@ int main(int argc, char **argv)
     fn_tap(0x1C);
     fn_tap(SPACE);
     fn_tap(0x1C);
-    check(text_is("ghost text, 0.0 msteacher, 0.0 mstab-only, 0.0 msoff, 0.0 ms", 0), "Fn + Y");
+    check(text_is("teacher, 0.0 msghost text, 0.0 mstab-only, 0.0 msoff, 0.0 ms", 0), "Fn + Y");
+    fn_tap(SPACE);
     fn_tap(SPACE);
     type(" see you tomo");
     settle(1000);

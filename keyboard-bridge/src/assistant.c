@@ -116,7 +116,8 @@ static bool has_media(const kb_report_t *report, uint16_t usage)
     return false;
 }
 
-// In the order that Fn + Space goes through them. The first is what kb_open sets.
+// In the order that Fn + Space goes through them. The first is the one at start; its
+// kb_mode_t must be the one that kb_open sets.
 // Teacher is not in the original: ghost text that never suggests, so only its
 // fixes are left. Tab-only does fix in the original; here nothing changes without Tab.
 static const struct {
@@ -125,8 +126,8 @@ static const struct {
     bool fixes;
     const char *name;
 } MODES[] = {
-    {KB_GHOST_TEXT, true, true, "ghost text"},
     {KB_GHOST_TEXT, false, true, "teacher"},
+    {KB_GHOST_TEXT, true, true, "ghost text"},
     {KB_TAB_ONLY, true, false, "tab-only"},
     {KB_OFF, false, false, "off"},
 };
