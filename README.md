@@ -87,4 +87,4 @@ Written in C with ESP-IDF 6. Code layout and hardware details are in the [develo
 
 ## License
 
-[MIT](LICENSE), except `components/makes_sense`, which is from [makes-sense](https://github.com/narasim-teja/makes-sense) under [Apache-2.0](components/makes_sense/LICENSE). Not affiliated with Apple.
+Copyright 2026 Daniel Panoor. Licensed under [Apache-2.0](LICENSE). `components/makes_sense` is from [makes-sense](https://github.com/narasim-teja/makes-sense), also under [Apache-2.0](components/makes_sense/LICENSE), with its own [notice](components/makes_sense/NOTICE). Not affiliated with Apple.
