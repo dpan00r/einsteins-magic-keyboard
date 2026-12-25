@@ -39,6 +39,12 @@ Magic Keyboard ──Bluetooth──> ESP32 + transformer ──Bluetooth──>
 
 The firmware only pairs with the A1644. It checks the vendor and product ID (`004C:0267`) before pairing, and refuses new pairings once a keyboard is saved.
 
+## Latency
+
+The first bridge build took 313 ms to get a key report confirmed by the Mac. It now takes 27 ms.
+
+The Mac lets Bluetooth keyboards skip up to 22 turns to save power, and the ESP32 was sitting on key reports until its next mandatory one. The firmware now politely declines. A 36 KB transformer running on the second core doesn't slow it down.
+
 ## Build it
 
 You need a Magic Keyboard A1644 (2015, Lightning), an ESP32 board with Bluetooth Classic and 4 MB flash, and [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html). Tested on an ELEGOO board with an ESP32-D0WD-V3.
