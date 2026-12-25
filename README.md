@@ -9,9 +9,8 @@
   <a href="#license">License</a>
 </p>
 
-<!-- TODO: replace with the real demo GIF: 1280x720, about 10 seconds, under 10 MB -->
 <p align="center">
-  <img src="docs/images/demo-placeholder.svg" alt="Placeholder for a demo of typing on the keyboard while the ESP32 predicts the next key" width="800">
+  <img src="docs/images/demo.gif" alt="Typing on a Magic Keyboard through the ESP32: the typos &quot;teh&quot; and &quot;beautifl&quot; are corrected on the laptop right after the space" width="480">
 </p>
 
 An experiment: can an ESP32 run a tiny transformer that predicts your next key, sitting between an Apple Magic Keyboard and a laptop?
