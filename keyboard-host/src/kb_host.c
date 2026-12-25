@@ -19,6 +19,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "scan_log.h"
 #include "status_led.h"
 
 static const char *TAG = "kb_host";
@@ -148,6 +149,8 @@ void kb_host_forget(void)
 
 static void on_discovery_result(esp_bt_gap_cb_param_t *param)
 {
+    scan_log(param);
+
     uint32_t cod = 0;
     for (int i = 0; i < param->disc_res.num_prop; i++) {
         if (param->disc_res.prop[i].type == ESP_BT_GAP_DEV_PROP_COD) {
@@ -355,7 +358,7 @@ static bool find_keyboard(esp_bd_addr_t out)
     ev_t ev;
 
     status_led_set(LED_SEARCHING);
-    ESP_LOGI(TAG, "searching: turn the A1644 off and on again");
+    ESP_LOGI(TAG, "searching: turn the A1644 on now (if it is already on, off and on again)");
     xQueueReset(s_events);
     if (esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, INQUIRY_LEN, 0) != ESP_OK) {
         vTaskDelay(pdMS_TO_TICKS(2000));
