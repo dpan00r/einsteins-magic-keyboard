@@ -8,7 +8,8 @@
 // Puts the makes-sense model between the keys and the computer: it finishes
 // words, fixes typos and holds Enter on a secret or abuse.
 //   Tab         accepts a suggestion
-//   Fn + Space  ghost text, then Tab-only, then off
+//   Fn + Space  ghost text, then Tab-only (no fixes, and suggestions only appear
+//               on Tab), then off
 //   Fn + Y      types how long the model takes
 // It assumes a US layout. It has no ESP-IDF calls, so that it can be tested on a
 // computer. Call everything from one task.

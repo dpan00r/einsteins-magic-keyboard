@@ -268,6 +268,9 @@ static bool take_key(uint8_t key, uint32_t now, bool caps_lock)
         verdict = kb_key_tab(now);
     } else {
         verdict = c ? kb_key_char(c, now) : kb_key_other(now);
+        if (kb_mode() == KB_TAB_ONLY) {
+            kb_fix_clear(); // nothing changes without Tab (the original does fix here)
+        }
     }
     drain(); // before the key itself
     return verdict == KB_SWALLOW;

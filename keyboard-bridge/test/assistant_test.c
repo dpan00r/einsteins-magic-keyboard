@@ -279,6 +279,17 @@ int main(int argc, char **argv)
     check(kb_mode() == KB_OFF && s_selected == 0, "off");
 
     fresh();
+    fn_tap(SPACE);
+    type("i think teh ");
+    settle(1000);
+    check(text_is("i think teh ", 0), "Tab-only leaves a typo");
+    fn_tap(SPACE);
+    fn_tap(SPACE);
+    type("i think teh ");
+    settle(200);
+    check(strncmp(s_text, "i think teh i think the ", 24) == 0, "ghost text fixes it again");
+
+    fresh();
     s_globe_alone = 0;
     report(0, "", true);
     settle(50);

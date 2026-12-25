@@ -20,7 +20,9 @@ static const char *TAG = "bridge";
 #define HOLD_COMPUTER_MS 3000
 #define HOLD_KEYBOARD_MS 8000
 #define STATS_MS 10000
-#define SEND_ATTEMPTS 5
+// 10 ms apart. Bluetooth refuses reports while its buffer is full, which happens
+// when the model types much at once; a lost one would be a wrong letter.
+#define SEND_ATTEMPTS 100
 #define WORK_MS 2 // how often the model looks for work
 
 typedef struct {
