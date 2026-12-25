@@ -78,7 +78,7 @@ After a restart, press a key to reconnect the keyboard. The LED stays on once bo
 | Tab-only | Typed only when you press Tab | None |
 | Off | None | None |
 
-In every mode except off, Enter is held once if the message seems to contain a secret or abuse. Press it again within 3 seconds to send anyway. The model knows English and assumes a US keyboard layout. Teacher mode has only been tested on a computer so far, not on the board.
+In every mode except off, Enter is held once if the message seems to contain a secret or abuse. Press it again within 3 seconds to send anyway. The model knows English and assumes a US keyboard layout.
 
 ### Pairing
 
