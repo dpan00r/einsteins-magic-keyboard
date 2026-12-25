@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "apple_keys.h"
 #include "bluetooth.h"
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
@@ -23,13 +24,9 @@ static const char *TAG = "bridge";
 #define STATS_MS 10000
 #define SEND_ATTEMPTS 5
 
-// The A1644's key report: ID 1, modifiers, reserved, six keys, then a byte with
-// Eject and Fn, which is not forwarded.
-#define KEY_REPORT_ID 0x01
-#define KEY_REPORT_MIN_LEN 9
-
 typedef struct {
     kb_report_t report;
+    kb_media_t media;
     int64_t time_us;
 } item_t;
 
@@ -39,9 +36,9 @@ static volatile uint32_t s_dropped;
 // Every report lists all keys held, so if the queue is full the oldest one is
 // dropped: the last report must arrive, or a key would stay down.
 // Only called from the Bluetooth task.
-static void enqueue(const kb_report_t *report)
+static void enqueue(const kb_report_t *report, const kb_media_t *media)
 {
-    item_t item = {.report = *report, .time_us = esp_timer_get_time()};
+    item_t item = {.report = *report, .media = *media, .time_us = esp_timer_get_time()};
     while (xQueueSend(s_queue, &item, 0) != pdTRUE) {
         item_t oldest;
         if (xQueueReceive(s_queue, &oldest, 0) == pdTRUE) {
@@ -52,26 +49,38 @@ static void enqueue(const kb_report_t *report)
 
 static void on_report(const uint8_t *data, size_t len)
 {
-    if (len < KEY_REPORT_MIN_LEN || data[0] != KEY_REPORT_ID) {
-        return;
+    kb_report_t report;
+    kb_media_t media;
+    if (apple_keys_translate(data, len, &report, &media)) {
+        enqueue(&report, &media);
     }
-    kb_report_t report = {.modifiers = data[1]};
-    memcpy(report.keys, &data[3], sizeof(report.keys));
-    enqueue(&report);
 }
 
 // The keyboard can no longer say that its keys were released.
 static void on_keyboard_lost(void)
 {
-    enqueue(&(kb_report_t){0});
+    enqueue(&(kb_report_t){0}, &(kb_media_t){0});
 }
 
-static esp_err_t send_with_retry(const kb_report_t *report)
+// Sends the media keys only when they changed, so that typing is not slowed.
+static esp_err_t send_item(const item_t *item, bool media_changed)
 {
-    esp_err_t err = kb_device_send(report);
+    esp_err_t err = kb_device_send(&item->report);
+    if (err == ESP_OK && media_changed) {
+        err = kb_device_send_media(&item->media);
+    }
+    return err;
+}
+
+static esp_err_t send_with_retry(const item_t *item)
+{
+    static kb_media_t last_media;
+    bool media_changed = memcmp(&last_media, &item->media, sizeof(last_media)) != 0;
+    last_media = item->media;
+    esp_err_t err = send_item(item, media_changed);
     for (int i = 1; i < SEND_ATTEMPTS && err != ESP_OK && err != ESP_ERR_INVALID_STATE; i++) {
         vTaskDelay(pdMS_TO_TICKS(10));
-        err = kb_device_send(report);
+        err = send_item(item, media_changed);
     }
     return err;
 }
@@ -86,7 +95,7 @@ static void forward_task(void *arg)
     item_t item;
     for (;;) {
         if (xQueueReceive(s_queue, &item, pdMS_TO_TICKS(STATS_MS)) == pdTRUE) {
-            esp_err_t err = send_with_retry(&item.report);
+            esp_err_t err = send_with_retry(&item);
             if (err == ESP_OK) {
                 int64_t took = esp_timer_get_time() - item.time_us;
                 total_us += took;

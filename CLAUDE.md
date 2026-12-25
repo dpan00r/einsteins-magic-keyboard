@@ -37,10 +37,13 @@ Goal: Magic Keyboard -> ESP32 -> laptop, both links over Bluetooth, with a small
 
 ## Firmware (`keyboard-bridge/src`)
 
-- `main.c` forwards reports and handles BOOT; the rest is in `components/`.
+- `main.c` forwards reports and handles BOOT; `apple_keys.c` gives Fn, Eject and the top row their meaning; the rest is in `components/`.
+- The A1644 only reports F1 to F12 and the state of Fn. macOS translates these itself only for keyboards with Apple's vendor ID, so `apple_keys.c` does it: top row = printed functions, Fn + top row = F1 to F12, Fn + arrows/Backspace/Return = Home/End/Page Up/Page Down/forward delete/Enter. F5 and F6 have no printed function. The macOS setting "Use F1, F2, etc. keys as standard function keys" is not expected to have an effect.
+- Fn is sent as the Globe key (consumer usage `0x29D`), because Apple's open-source driver ignores Apple's own Fn usage from other vendors. Media keys, Eject and Globe share report 2.
+- Added on 2026-12-25: mapping tested on the Mac with a small C program, firmware flashed and reconnected. The Mac still used the old report descriptor, so it has to be paired again; the keys themselves are not yet confirmed.
 - Every report lists all held keys. If the queue fills, the oldest report is dropped so that the final release always arrives. Losing the A1644 sends "all keys released".
 - `esp_hidd_dev_input_set` waits without a time limit and hangs if the computer disconnects at that moment; `gatts_cb` in `kb_device.c` ends the wait.
-- Fn and Eject are not forwarded. Never log which keys were pressed; the log only has counts, delays and free RAM.
+- Never log which keys were pressed; the log only has counts, delays and free RAM.
 - BOOT: short press accepts a pairing code; hold 3 seconds and let go to forget the computer, 8 seconds for the A1644.
 - Typing delay, measured on 2026-12-25 with both links up: the Mac sets a 15 ms interval with latency 22, and the ESP32 then took 313 ms on average until a report was acknowledged. `kb_device.c` asks for 15 ms and latency 0 again whenever the computer changes it, up to five times per connection: 27 ms on average. The Mac refused 11.25 ms.
 - `kb_host.c` gives a saved keyboard 10 seconds to call before calling it. When both call at once, ESP-IDF 6.0.1 stays in its connecting state and ignores later calls (handle 255 in the log). To test, hold the board in reset for 5 to 15 seconds.

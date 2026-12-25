@@ -17,6 +17,7 @@ static const char *TAG = "kb_device";
 
 #define DEVICE_NAME "Smart Magic Keyboard"
 #define KEY_REPORT_ID 1
+#define MEDIA_REPORT_ID 2
 #define MAX_BONDS 15
 
 // A report waits for the next moment the computer listens, so the interval
@@ -58,6 +59,19 @@ static const uint8_t REPORT_MAP[] = {
     0x26, 0xFF, 0x00,
     0x75, 0x08,
     0x95, 0x06,
+    0x81, 0x00,       //   Input (Data, Array)
+    0xC0,             // End Collection
+
+    0x05, 0x0C,       // Usage Page (Consumer)
+    0x09, 0x01,       // Usage (Consumer Control)
+    0xA1, 0x01,       // Collection (Application)
+    0x85, MEDIA_REPORT_ID,
+    0x19, 0x00,       //   Any usage up to 0x3FF
+    0x2A, 0xFF, 0x03,
+    0x15, 0x00,
+    0x26, 0xFF, 0x03,
+    0x75, 0x10,
+    0x95, KB_MEDIA_SLOTS,
     0x81, 0x00,       //   Input (Data, Array)
     0xC0,             // End Collection
 };
@@ -255,16 +269,27 @@ bool kb_device_confirm_pairing(void)
     return true;
 }
 
-esp_err_t kb_device_send(const kb_report_t *report)
+static esp_err_t send(uint8_t report_id, void *data, size_t len)
 {
     if (!s_ready) {
         return ESP_ERR_INVALID_STATE;
     }
-    kb_report_t copy = *report;
     s_sending = true;
-    esp_err_t err = esp_hidd_dev_input_set(s_dev, 0, KEY_REPORT_ID, (uint8_t *)&copy, sizeof(copy));
+    esp_err_t err = esp_hidd_dev_input_set(s_dev, 0, report_id, data, len);
     s_sending = false;
     return err;
+}
+
+esp_err_t kb_device_send(const kb_report_t *report)
+{
+    kb_report_t copy = *report;
+    return send(KEY_REPORT_ID, &copy, sizeof(copy));
+}
+
+esp_err_t kb_device_send_media(const kb_media_t *media)
+{
+    kb_media_t copy = *media;
+    return send(MEDIA_REPORT_ID, &copy, sizeof(copy));
 }
 
 void kb_device_forget(void)
