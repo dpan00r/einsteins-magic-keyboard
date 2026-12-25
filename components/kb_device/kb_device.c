@@ -16,7 +16,7 @@
 
 static const char *TAG = "kb_device";
 
-#define DEVICE_NAME "Smart Magic Keyboard"
+#define DEVICE_NAME "Einstein's Magic Keyboard"
 #define KEY_REPORT_ID 1
 #define MEDIA_REPORT_ID 2
 #define MAX_BONDS 15
@@ -87,7 +87,7 @@ static const esp_hid_device_config_t HID_CONFIG = {
     .product_id = 0x4B42,
     .version = 0x0100,
     .device_name = DEVICE_NAME,
-    .manufacturer_name = "smart-magic-keyboard",
+    .manufacturer_name = "einsteins-magic-keyboard",
     .serial_number = "1",
     .report_maps = s_report_maps,
     .report_maps_len = 1,
